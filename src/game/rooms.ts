@@ -125,7 +125,19 @@ export const LEVELS: Level[] = [1, 2, 3];
 /** Things to put back in each room, per level. Easier, roomier spots come first in each list. */
 export const LEVEL_ITEMS: Record<Level, number> = { 1: 5, 2: 7, 3: 10 };
 /** Seconds to tidy one room, the same on every level. */
-export const ROOM_SECONDS = 10;
+export const ROOM_SECONDS = 120;
+
+/** The room clock as m:ss, e.g. 2:00, 0:07. */
+export function formatClock(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds - 1e-6));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** The time limit in words, e.g. "2 minutes" or "45 seconds". */
+export function describeLimit(seconds: number = ROOM_SECONDS): string {
+  if (seconds % 60 === 0) return seconds === 60 ? '1 minute' : `${seconds / 60} minutes`;
+  return `${seconds} seconds`;
+}
 
 export const itemsFor = (room: RoomId, level: Level): ItemDef[] => ROOMS[room].items.slice(0, LEVEL_ITEMS[level]);
 export const houseItems = (level: Level) => ROOM_ORDER.length * LEVEL_ITEMS[level];

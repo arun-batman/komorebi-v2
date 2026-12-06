@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ROOMS, ROOM_SECONDS, itemsFor, type Level, type RoomId } from '../game/rooms';
+import { ROOMS, ROOM_SECONDS, describeLimit, formatClock, itemsFor, type Level, type RoomId } from '../game/rooms';
 import { isRoomDone, roomPrompt, runResult, type Progress } from '../game/progress';
 import type { BedroomTheme } from '../three/furniture';
 import { RoomStage } from './RoomStage';
@@ -88,7 +88,7 @@ export function RoomScreen(p: Props) {
   const left = Math.max(0, ROOM_SECONDS - elapsed);
   const shownSeconds = phase === 'ready' ? ROOM_SECONDS : Math.ceil(left - 1e-6);
   const prompt = roomPrompt(p.progress, p.room);
-  const hurry = phase === 'running' && left <= 3;
+  const hurry = phase === 'running' && left <= 10;
 
   return (
     <div className="screen room-screen">
@@ -107,8 +107,7 @@ export function RoomScreen(p: Props) {
 
       <div className={`timer ${hurry ? 'hurry' : ''} ${phase}`} role="timer" aria-label={`${shownSeconds} seconds left`}>
         <span className="timer-secs" aria-hidden>
-          {shownSeconds}
-          <small>s</small>
+          {formatClock(shownSeconds)}
         </span>
         <span className="timer-bar" aria-hidden>
           <i style={{ transform: `scaleX(${left / ROOM_SECONDS})` }} />
@@ -135,7 +134,7 @@ export function RoomScreen(p: Props) {
               <p className="overlay-title">
                 Put {total} things back
                 <br />
-                in {ROOM_SECONDS} seconds
+                in {describeLimit()}
               </p>
               <button className="btn big primary" onClick={start} autoFocus>
                 Start
@@ -173,7 +172,7 @@ export function RoomScreen(p: Props) {
         {phase === 'won' && prompt.kind !== 'none' && (
           <div className="sheet" role="group" aria-label="Next">
             <p className="sheet-title">
-              {finishTime !== null ? `Tidy in ${finishTime.toFixed(1)} s!` : `${def.name} is tidy`}
+              {finishTime !== null ? `Tidy in ${formatClock(finishTime)}!` : `${def.name} is tidy`}
             </p>
             {prompt.kind === 'roomDone' && (
               <>

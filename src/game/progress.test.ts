@@ -15,7 +15,7 @@ import {
   totalPlaced,
   type Progress,
 } from './progress';
-import { LEVEL_ITEMS, ROOM_ORDER, ROOM_SECONDS, itemsFor, type RoomId } from './rooms';
+import { LEVEL_ITEMS, ROOM_ORDER, ROOM_SECONDS, describeLimit, formatClock, itemsFor, type RoomId } from './rooms';
 
 const clearAll = (p: Progress, rooms: RoomId[] = ROOM_ORDER) => rooms.reduce(clearRoom, p);
 
@@ -56,12 +56,22 @@ describe('levels', () => {
 
 describe('timer', () => {
   it('wins when everything is back in time, loses at zero', () => {
-    expect(ROOM_SECONDS).toBe(10);
-    expect(runResult(3, 5, 4)).toBe('running');
-    expect(runResult(5, 5, 9.9)).toBe('won');
-    expect(runResult(4, 5, 10)).toBe('lost');
+    expect(ROOM_SECONDS).toBe(120);
+    expect(runResult(3, 5, 40)).toBe('running');
+    expect(runResult(5, 5, 119.9)).toBe('won');
+    expect(runResult(4, 5, 120)).toBe('lost');
     // Putting the last thing back as the clock hits zero still counts.
-    expect(runResult(5, 5, 10)).toBe('won');
+    expect(runResult(5, 5, 120)).toBe('won');
+  });
+
+  it('shows the clock as m:ss and the limit in words', () => {
+    expect(formatClock(120)).toBe('2:00');
+    expect(formatClock(65.2)).toBe('1:06');
+    expect(formatClock(7)).toBe('0:07');
+    expect(formatClock(-1)).toBe('0:00');
+    expect(describeLimit(120)).toBe('2 minutes');
+    expect(describeLimit(60)).toBe('1 minute');
+    expect(describeLimit(45)).toBe('45 seconds');
   });
 });
 

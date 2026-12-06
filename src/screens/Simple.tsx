@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { LEVELS, LEVEL_ITEMS, ROOMS, ROOM_ORDER, ROOM_SECONDS, type Level, type RoomId } from '../game/rooms';
+import { LEVELS, LEVEL_ITEMS, ROOMS, ROOM_ORDER, describeLimit, type Level, type RoomId } from '../game/rooms';
 import { isLevelDone, isLevelOpen, isRewardPlayable, isRoomDone, type Progress, type RewardId } from '../game/progress';
 import { DressArt, HouseArt, KoroArt, PuppyArt, RoomArt, TatsuArt } from '../ui/art';
 import type { BedroomTheme } from '../three/furniture';
@@ -85,7 +85,7 @@ export function House({ progress, onLevel, onRoom, onHome, onRewards }: {
         })}
       </div>
       <p className="house-hint">
-        Tidy each room in {ROOM_SECONDS} seconds.
+        Tidy each room in {describeLimit()}.
         {level < 3 && !isLevelOpen(progress, (level + 1) as Level) && ` Clean the whole house to open Level ${level + 1}.`}
       </p>
 
