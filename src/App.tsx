@@ -74,8 +74,8 @@ export function App() {
     return () => window.clearTimeout(celebrateTimer.current);
   }, [progress, screen.name, go]);
 
-  const onCleared = useCallback((room: RoomId) => {
-    setProgress((p) => clearRoom(p, room));
+  const onCleared = useCallback((room: RoomId, seconds: number) => {
+    setProgress((p) => clearRoom(p, room, seconds));
   }, []);
 
   const finishDance = useCallback(() => {
@@ -94,7 +94,7 @@ export function App() {
     if (!import.meta.env.DEV) return;
     window.__komorebi = {
       /** Marks the first `rooms` rooms tidy on the current level. */
-      fill: (rooms: number) => setProgress((p) => ROOM_ORDER.slice(0, rooms).reduce(clearRoom, p)),
+      fill: (rooms: number) => setProgress((p) => ROOM_ORDER.slice(0, rooms).reduce((acc, r) => clearRoom(acc, r, 30), p)),
       reset: () => setProgress(emptyProgress()),
     };
   }, []);

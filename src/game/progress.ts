@@ -12,6 +12,17 @@ export interface Progress {
   best: 0 | Level;
   /** The dogs have danced for this level's finished house. */
   celebrated: Record<Level, boolean>;
+  /** Best stars per tidy room, per level (faster tidying earns more). */
+  stars: Record<Level, Partial<Record<RoomId, Stars>>>;
+}
+
+export type Stars = 1 | 2 | 3;
+
+/** 3 stars inside 40 s, 2 inside 80 s, 1 for beating the clock at all. */
+export function starsFor(seconds: number): Stars {
+  if (seconds <= ROOM_SECONDS / 3) return 3;
+  if (seconds <= (ROOM_SECONDS * 2) / 3) return 2;
+  return 1;
 }
 
 export type RewardId = 'tatsu' | 'dress' | 'koro';
@@ -30,14 +41,21 @@ export function emptyProgress(): Progress {
     cleared: { 1: [], 2: [], 3: [] },
     best: 0,
     celebrated: { 1: false, 2: false, 3: false },
+    stars: { 1: {}, 2: {}, 3: {} },
   };
 }
 
-/** Marks a room tidy on the current level. Finishing the last room raises `best`. */
-export function clearRoom(p: Progress, room: RoomId): Progress {
+/**
+ * Marks a room tidy on the current level, keeping its best stars for the time taken.
+ * Finishing the last room raises `best`.
+ */
+export function clearRoom(p: Progress, room: RoomId, seconds = 0): Progress {
   const done = p.cleared[p.level];
-  if (done.includes(room)) return p;
-  const next: Progress = { ...p, cleared: { ...p.cleared, [p.level]: [...done, room] } };
+  const had = p.stars[p.level][room] ?? 0;
+  const earned = starsFor(seconds);
+  const stars = earned > had ? { ...p.stars, [p.level]: { ...p.stars[p.level], [room]: earned } } : p.stars;
+  if (done.includes(room)) return stars === p.stars ? p : { ...p, stars };
+  const next: Progress = { ...p, stars, cleared: { ...p.cleared, [p.level]: [...done, room] } };
   if (isHouseDone(next) && next.best < p.level) next.best = p.level;
   return next;
 }
@@ -50,6 +68,23 @@ export const isLevelOpen = (p: Progress, level: Level) => level === 1 || p.best 
 export const isLevelDone = (p: Progress, level: Level) => ROOM_ORDER.every((r) => p.cleared[level].includes(r));
 export const rewardsOpen = (p: Progress) => p.best > 0 || totalPlaced(p) >= REWARD_AT;
 export const shouldCelebrate = (p: Progress) => isHouseDone(p) && !p.celebrated[p.level];
+
+export const levelStars = (p: Progress, level: Level) =>
+  ROOM_ORDER.reduce((n, r) => n + (p.stars[level][r] ?? 0), 0);
+
+/** What tidying the remaining rooms will open next, to keep the player going. */
+export function nextGoal(p: Progress): string | null {
+  const left = unfinishedRooms(p).length;
+  if (left === 0) return null;
+  const rooms = (n: number) => `${n} more room${n === 1 ? '' : 's'}`;
+  if (!rewardsOpen(p)) {
+    const need = Math.ceil((REWARD_AT - totalPlaced(p)) / LEVEL_ITEMS[p.level]);
+    return `${rooms(need)} to unlock Sweep for Tatsu`;
+  }
+  if (p.best === 0) return `${rooms(left)} to unlock Dress the bedroom and Koro’s Tidy Run`;
+  if (p.level < 3 && p.best < p.level) return `${rooms(left)} to open Level ${p.level + 1}`;
+  return `${rooms(left)} to the puppy party`;
+}
 
 export function unfinishedRooms(p: Progress, except?: RoomId): RoomId[] {
   return ROOM_ORDER.filter((r) => r !== except && !isRoomDone(p, r));
@@ -102,6 +137,12 @@ export function parseProgress(raw: string | null): Progress {
       if (isLevelDone(base, l) && base.best < l) base.best = l;
     }
     for (const l of LEVELS) base.celebrated[l] = celebrated[l] === true && isLevelDone(base, l);
+    const stars = (data.stars ?? {}) as Record<string, Record<string, unknown> | undefined>;
+    for (const l of LEVELS)
+      for (const r of base.cleared[l]) {
+        const v = stars[l]?.[r];
+        base.stars[l][r] = v === 1 || v === 2 || v === 3 ? v : 1;
+      }
     if (isLevel(data.level) && isLevelOpen(base, data.level)) base.level = data.level;
     return base;
   } catch {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { HALF_D, HALF_W, ROOMS, messLayout, type ItemDef, type RoomId } from '../game/rooms';
 import { SIDE_CAMERA, buildRoom, type BedroomTheme, type RoomBuild, type RoomView } from './furniture';
 import { makeItem } from './items';
-import { isShared } from './kit';
+import { canvasTexture, isShared } from './kit';
 import { heightUnder, makeHeightField, type HeightField } from './heightField';
 
 export interface RoomSceneOpts {
@@ -35,6 +35,8 @@ interface ItemRt {
   radius: number;
   /** Held over its own ring: free to settle onto (or into) its shelf. */
   snapped: boolean;
+  /** Soft dark patch on whatever the item rests on, so it reads as touching it. */
+  contact: THREE.Mesh;
 }
 
 interface Spark {
@@ -55,6 +57,23 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const OVERHEAD = 2.05;
 /** Gap kept between a carried thing and the surface under it. */
 const CARRY_GAP = 0.14;
+
+/** One soft round shadow texture, shared by every item's contact shadow. */
+let contactTex: THREE.Texture | null = null;
+function contactTexture() {
+  if (!contactTex) {
+    contactTex = canvasTexture(128, (ctx, s) => {
+      const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+      g.addColorStop(0, 'rgba(60,35,20,0.85)');
+      g.addColorStop(0.45, 'rgba(60,35,20,0.45)');
+      g.addColorStop(1, 'rgba(60,35,20,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, s, s);
+    });
+    contactTex.wrapS = contactTex.wrapT = THREE.ClampToEdgeWrapping;
+  }
+  return contactTex;
+}
 
 function disposeTree(root: THREE.Object3D) {
   root.traverse((o) => {
@@ -125,7 +144,8 @@ export class RoomScene {
     this.tag.className = 'focus-tag';
     container.appendChild(this.tag);
 
-    this.key.position.set(3.5, 9, 7);
+    // High and only a little in front, so cast shadows fall under things rather than beside them.
+    this.key.position.set(1.2, 10, 3);
     this.key.castShadow = true;
     this.key.shadow.mapSize.set(2048, 2048);
     this.key.shadow.camera.left = -7;
@@ -133,8 +153,8 @@ export class RoomScene {
     this.key.shadow.camera.top = 7;
     this.key.shadow.camera.bottom = -7;
     this.key.shadow.bias = -0.0004;
-    this.key.shadow.normalBias = 0.02;
-    this.key.shadow.radius = 4;
+    this.key.shadow.normalBias = 0.008;
+    this.key.shadow.radius = 2.5;
     this.fill.position.set(-6, 5, 4);
     this.moon.position.set(-2, 6, 5);
     this.scene.add(this.hemi, this.ambient, this.key, this.fill, this.moon);
@@ -207,7 +227,14 @@ export class RoomScene {
         tScale: 1,
         radius: Math.max(0.1, Math.max(size.x, size.z) / 2),
         snapped: false,
+        contact: new THREE.Mesh(
+          new THREE.PlaneGeometry(1, 1),
+          new THREE.MeshBasicMaterial({ map: contactTexture(), transparent: true, depthWrite: false, toneMapped: false }),
+        ),
       };
+      rt.contact.rotation.x = -Math.PI / 2;
+      rt.contact.renderOrder = 1;
+      this.scene.add(rt.contact);
       this.items.set(def.id, rt);
       this.scene.add(outer);
 
@@ -647,6 +674,7 @@ export class RoomScene {
       const was = o.position.clone();
       o.position.lerp(rt.tPos, k);
       this.keepAbove(rt, was);
+      this.updateContact(rt);
       const dy = ((((rt.tYaw - o.rotation.y + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
       o.rotation.y += dy * k;
       rt.inner.rotation.x += (rt.tRx - rt.inner.rotation.x) * k;
@@ -700,6 +728,23 @@ export class RoomScene {
       if (was.y < clear - 0.02) o.set(was.x, Math.min(clear, was.y + 0.25), was.z);
       else o.y = clear;
     }
+  }
+
+  /** Puts the contact shadow on the surface under the item: dark and tight when resting, faint and wide when lifted. */
+  private updateContact(rt: ItemRt) {
+    const c = rt.contact;
+    const o = rt.outer.position;
+    const wall = rt.def.orient === 'wall' && rt.state === 'placed';
+    c.visible = !wall;
+    if (wall) return;
+    const onSlot = rt.state === 'placed' || rt.snapped;
+    const base = onSlot ? rt.def.slot[1] : heightUnder(this.heights, o.x, o.z, 0.04);
+    const lift = Math.max(0, o.y - base);
+    const t = Math.min(1, lift / 1.1);
+    const size = rt.radius * 2.3 * rt.outer.scale.x * (1 + t * 0.6);
+    c.position.set(o.x, base + 0.006, o.z);
+    c.scale.set(size, size, 1);
+    (c.material as THREE.MeshBasicMaterial).opacity = (1 - t * 0.75) * (1 - this.dark * 0.6);
   }
 
   private updateTag(focus: string | null) {

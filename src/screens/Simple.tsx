@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { LEVELS, LEVEL_ITEMS, ROOMS, ROOM_ORDER, describeLimit, type Level, type RoomId } from '../game/rooms';
-import { isLevelDone, isLevelOpen, isRewardPlayable, isRoomDone, type Progress, type RewardId } from '../game/progress';
+import { isLevelDone, isLevelOpen, isRewardPlayable, isRoomDone, levelStars, nextGoal, type Progress, type RewardId } from '../game/progress';
 import { DressArt, HouseArt, KoroArt, PuppyArt, RoomArt, TatsuArt } from '../ui/art';
 import type { BedroomTheme } from '../three/furniture';
 import { RoomStage } from './RoomStage';
@@ -79,26 +79,38 @@ export function House({ progress, onLevel, onRoom, onHome, onRewards }: {
                 Level {l}
                 {done && <span className="tick" aria-label="done"> ✓</span>}
               </span>
-              <span className="level-sub">{open ? `${LEVEL_ITEMS[l]} things a room` : 'Locked'}</span>
+              <span className="level-sub">
+                {!open ? 'Locked' : levelStars(progress, l) > 0 ? `★ ${levelStars(progress, l)}/12` : `${LEVEL_ITEMS[l]} things a room`}
+              </span>
             </button>
           );
         })}
       </div>
       <p className="house-hint">
-        Tidy each room in {describeLimit()}.
-        {level < 3 && !isLevelOpen(progress, (level + 1) as Level) && ` Clean the whole house to open Level ${level + 1}.`}
+        Tidy each room in {describeLimit()}.{nextGoal(progress) && ` ${nextGoal(progress)}.`}
       </p>
 
       <div className="house-grid">
         <div className="roof" aria-hidden />
         {ROOM_ORDER.map((r) => {
           const done = isRoomDone(progress, r);
+          const stars = progress.stars[level][r] ?? 0;
           return (
             <button key={r} className={`room-tile ${done ? 'done' : ''}`} onClick={() => onRoom(r)} aria-label={`${ROOMS[r].name}${done ? ', tidy' : ''}`}>
               <RoomArt id={r} className="room-tile-art" />
               <span className="room-tile-label">
                 <span className="room-tile-name">{ROOMS[r].name}</span>
-                <span className="room-tile-state">{done ? 'Tidy ✓' : `${LEVEL_ITEMS[level]} things`}</span>
+                <span className="room-tile-state">
+                  {done ? (
+                    <span className="tile-stars" aria-label={`Tidy, ${stars} of 3 stars`}>
+                      {[1, 2, 3].map((n) => (
+                        <span key={n} className={n <= stars ? 'on' : ''}>★</span>
+                      ))}
+                    </span>
+                  ) : (
+                    `${LEVEL_ITEMS[level]} things`
+                  )}
+                </span>
               </span>
             </button>
           );

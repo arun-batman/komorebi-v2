@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ROOMS, ROOM_SECONDS, describeLimit, formatClock, itemsFor, type Level, type RoomId } from '../game/rooms';
-import { isRoomDone, roomPrompt, runResult, type Progress } from '../game/progress';
+import { ROOMS, ROOM_ORDER, ROOM_SECONDS, describeLimit, formatClock, itemsFor, type Level, type RoomId } from '../game/rooms';
+import { REWARD_AT, isRoomDone, nextGoal, roomPrompt, runResult, totalPlaced, unfinishedRooms, type Progress, type Stars } from '../game/progress';
+import { PuppyArt } from '../ui/art';
 import type { BedroomTheme } from '../three/furniture';
 import { RoomStage } from './RoomStage';
 import { LightButton } from '../ui/LightButton';
@@ -11,8 +12,8 @@ interface Props {
   theme: BedroomTheme;
   lightsOn: boolean;
   onToggleLights: () => void;
-  /** Every thing went back before the clock ran out. */
-  onCleared: (room: RoomId) => void;
+  /** Every thing went back before the clock ran out, in `seconds`. */
+  onCleared: (room: RoomId, seconds: number) => void;
   onHouse: () => void;
   onRoom: (room: RoomId) => void;
   onRewards: () => void;
@@ -33,6 +34,7 @@ export function RoomScreen(p: Props) {
   const [placed, setPlaced] = useState<string[]>(() => (alreadyDone ? items.map((i) => i.id) : []));
   const [elapsed, setElapsed] = useState(0);
   const [finishTime, setFinishTime] = useState<number | null>(null);
+  const [party, setParty] = useState(false);
   const startAt = useRef(0);
   const placedRef = useRef(placed);
   const { onCleared } = p;
@@ -43,7 +45,8 @@ export function RoomScreen(p: Props) {
       setElapsed(Math.min(at, ROOM_SECONDS));
       if (result === 'won') {
         setFinishTime(at);
-        onCleared(p.room);
+        setParty(true);
+        onCleared(p.room, at);
       }
     },
     [onCleared, p.room],
@@ -88,6 +91,8 @@ export function RoomScreen(p: Props) {
   const left = Math.max(0, ROOM_SECONDS - elapsed);
   const shownSeconds = phase === 'ready' ? ROOM_SECONDS : Math.ceil(left - 1e-6);
   const prompt = roomPrompt(p.progress, p.room);
+  // The whole-house dance has its own screen; every other tidy room gets a puppy party here.
+  const showParty = party && phase === 'won' && prompt.kind === 'roomDone';
   const hurry = phase === 'running' && left <= 10;
 
   return (
@@ -161,6 +166,18 @@ export function RoomScreen(p: Props) {
         )}
       </div>
 
+      {showParty && (
+        <RoomParty
+          room={p.room}
+          seconds={finishTime ?? 0}
+          stars={p.progress.stars[level][p.room] ?? 1}
+          progress={p.progress}
+          onNext={(r) => p.onRoom(r)}
+          onRewards={prompt.reward ? p.onRewards : undefined}
+          onStay={() => setParty(false)}
+        />
+      )}
+
       <div className="below">
         <ul className="names" aria-label="Things to put back">
           {items.map((it) => (
@@ -204,6 +221,80 @@ export function RoomScreen(p: Props) {
             )}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** The puppies dance for every tidy room: stars for speed, how many rooms are left, and what that unlocks. */
+function RoomParty({ room, seconds, stars, progress, onNext, onRewards, onStay }: {
+  room: RoomId;
+  seconds: number;
+  stars: Stars;
+  progress: Progress;
+  onNext: (r: RoomId) => void;
+  onRewards?: () => void;
+  onStay: () => void;
+}) {
+  const left = unfinishedRooms(progress);
+  // Carry on round the house from here rather than always back to the first room.
+  const after = ROOM_ORDER.slice(ROOM_ORDER.indexOf(room) + 1).concat(ROOM_ORDER);
+  const next = after.find((r) => left.includes(r));
+  const goal = nextGoal(progress);
+  // This room is the one that crossed the line for the first reward.
+  const total = totalPlaced(progress);
+  const unlocked = progress.best === 0 && total >= REWARD_AT && total - itemsFor(room, progress.level).length < REWARD_AT;
+  const earned = Math.min(3, stars) as Stars;
+  return (
+    <div className="party" role="dialog" aria-label={`${ROOMS[room].name} is spotless`}>
+      <div className="confetti" aria-hidden>
+        {Array.from({ length: 22 }, (_, i) => (
+          <i key={i} style={{ left: `${(i * 41) % 100}%`, animationDelay: `${(i % 6) * 0.16}s`, background: ['#ff8ab8', '#ffd35c', '#7fd8ff', '#9be27f'][i % 4] }} />
+        ))}
+      </div>
+      <div className="party-card">
+        <div className="dogs party-dogs" aria-hidden>
+          <PuppyArt className="dog d1" />
+          <PuppyArt className="dog d2" coat="#fdfaf5" cream="#ffffff" ear="#f6c9d3" collar="#4f8ee0" />
+          <PuppyArt className="dog d3" coat="#a0673f" cream="#f3dcc0" ear="#7d4b2a" collar="#5cb85c" />
+        </div>
+        <h2 className="party-title">{ROOMS[room].name} is spotless!</h2>
+        <div className="party-stars" aria-label={`${earned} of 3 stars`}>
+          {[1, 2, 3].map((n) => (
+            <span key={n} className={`star ${n <= earned ? 'on' : ''}`} style={{ animationDelay: `${0.25 + n * 0.18}s` }} aria-hidden>
+              ★
+            </span>
+          ))}
+        </div>
+        <p className="party-time">
+          Tidy in {formatClock(seconds)}
+          {earned < 3 && <span className="party-tip"> · faster for more stars</span>}
+        </p>
+        <ol className="party-rooms" aria-label="Rooms">
+          {ROOM_ORDER.map((r) => (
+            <li key={r} className={left.includes(r) ? 'todo' : 'done'}>
+              <span className="dot" aria-hidden>{left.includes(r) ? '' : '✓'}</span>
+              {ROOMS[r].name}
+            </li>
+          ))}
+        </ol>
+        {unlocked && <p className="party-unlock">You unlocked Sweep for Tatsu!</p>}
+        {goal && <p className="party-goal">{goal}</p>}
+        <div className="party-actions">
+          {next && (
+            <button className="btn big primary" onClick={() => onNext(next)} autoFocus>
+              Next: {ROOMS[next].name} <span aria-hidden>→</span>
+            </button>
+          )}
+          {onRewards && (
+            <button className="btn secondary" onClick={onRewards}>
+              Choose your reward
+            </button>
+          )}
+          <button className="btn ghost party-stay" onClick={onStay}>
+            Stay here
+          </button>
+        </div>
       </div>
     </div>
   );

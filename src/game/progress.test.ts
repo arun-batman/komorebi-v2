@@ -7,6 +7,9 @@ import {
   isHouseDone,
   isLevelOpen,
   isRewardPlayable,
+  levelStars,
+  nextGoal,
+  starsFor,
   parseProgress,
   roomPrompt,
   runResult,
@@ -100,6 +103,34 @@ describe('rewards', () => {
     const p = clearAll(emptyProgress());
     expect(shouldCelebrate(p)).toBe(true);
     expect(shouldCelebrate({ ...p, celebrated: { ...p.celebrated, 1: true } })).toBe(false);
+  });
+});
+
+describe('stars and goals', () => {
+  it('gives 3 stars inside 40 s, 2 inside 80 s, else 1, and keeps the best', () => {
+    expect([starsFor(12), starsFor(40), starsFor(41), starsFor(80), starsFor(119)]).toEqual([3, 3, 2, 2, 1]);
+    let p = clearRoom(emptyProgress(), 'bedroom', 90);
+    expect(p.stars[1].bedroom).toBe(1);
+    p = clearRoom(p, 'bedroom', 30);
+    expect(p.stars[1].bedroom).toBe(3);
+    p = clearRoom(p, 'bedroom', 100);
+    expect(p.stars[1].bedroom).toBe(3);
+    expect(levelStars(p, 1)).toBe(3);
+  });
+
+  it('always names the next thing to unlock', () => {
+    let p = emptyProgress();
+    expect(nextGoal(p)).toBe('2 more rooms to unlock Sweep for Tatsu');
+    p = clearRoom(p, 'bedroom');
+    expect(nextGoal(p)).toBe('1 more room to unlock Sweep for Tatsu');
+    p = clearRoom(p, 'living');
+    expect(nextGoal(p)).toBe('2 more rooms to unlock Dress the bedroom and Koro’s Tidy Run');
+    p = clearAll(p);
+    expect(nextGoal(p)).toBeNull();
+    p = setLevel(p, 2);
+    expect(nextGoal(p)).toBe('4 more rooms to open Level 3');
+    p = setLevel(clearAll(p), 3);
+    expect(nextGoal(clearRoom(p, 'entry'))).toBe('3 more rooms to the puppy party');
   });
 });
 

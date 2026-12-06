@@ -455,6 +455,17 @@ button {
   color: #fff;
 }
 
+.tile-stars {
+  font-size: 16px;
+  letter-spacing: 1px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.tile-stars .on {
+  color: #ffd84a;
+  -webkit-text-stroke: 1px var(--ink);
+}
+
 /* ---------- room ---------- */
 
 .timer {
@@ -1040,6 +1051,217 @@ button {
 
 .heart.full {
   color: #e8473c;
+}
+
+/* ---------- room party ---------- */
+
+.party {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: radial-gradient(ellipse at 50% 35%, rgba(255, 244, 214, 0.97) 0%, rgba(253, 226, 196, 0.97) 100%);
+  animation: fade 0.25s ease-out;
+  overflow-y: auto;
+}
+
+.party-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, 460px);
+  text-align: center;
+}
+
+.party-dogs .dog {
+  width: clamp(80px, 24vw, 130px);
+}
+
+.party-dogs .dog.d2 {
+  width: clamp(92px, 28vw, 150px);
+}
+
+.party-title {
+  margin: 4px 0 0;
+  font-size: clamp(26px, 7.5vw, 38px);
+  font-weight: 900;
+  line-height: 1.1;
+  animation: pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.party-stars {
+  display: flex;
+  gap: 6px;
+}
+
+.star {
+  font-size: clamp(40px, 12vw, 56px);
+  line-height: 1;
+  color: #e8dccb;
+  -webkit-text-stroke: 2px var(--ink);
+}
+
+.star.on {
+  color: #ffc93c;
+  animation: starpop 0.45s cubic-bezier(0.2, 1.8, 0.4, 1) both;
+}
+
+@keyframes starpop {
+  from {
+    transform: scale(0) rotate(-40deg);
+  }
+}
+
+.party-time {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.party-tip {
+  font-weight: 700;
+  opacity: 0.7;
+}
+
+.party-rooms {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+
+.party-rooms li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.party-rooms .dot {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.party-rooms li.done .dot {
+  background: var(--green);
+  color: #fff;
+}
+
+.party-rooms li.todo {
+  opacity: 0.75;
+}
+
+.party-goal {
+  margin: 4px 0 0;
+  padding: 7px 14px;
+  border: 2.5px dashed var(--coral);
+  border-radius: 14px;
+  background: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--coral-dark);
+}
+
+.party-unlock {
+  margin: 2px 0 0;
+  padding: 7px 14px;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: #ffe27a;
+  font-size: 16px;
+  font-weight: 900;
+  animation: pop 0.5s 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.party-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: min(100%, 340px);
+  margin-top: 6px;
+}
+
+.party-stay {
+  align-self: center;
+}
+
+@media (max-height: 640px) {
+  .party {
+    align-items: flex-start;
+    padding: 10px 14px;
+  }
+
+  .party-card {
+    gap: 5px;
+  }
+
+  .party-dogs .dog {
+    width: 64px;
+  }
+
+  .party-dogs .dog.d2 {
+    width: 74px;
+  }
+
+  .party-title {
+    font-size: 24px;
+  }
+
+  .star {
+    font-size: 34px;
+  }
+
+  .party-rooms .dot {
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+  }
+
+  .party-actions .btn.big {
+    padding: 10px 16px;
+  }
+
+  .party-time {
+    font-size: 15px;
+  }
+
+  .party-goal,
+  .party-unlock {
+    padding: 4px 10px;
+    font-size: 13.5px;
+  }
+
+  .party-actions {
+    gap: 6px;
+    margin-top: 2px;
+  }
+}
+
+/* Sideways phones: puppies and stars beside each other is not needed; just shrink. */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .party-dogs {
+    display: none;
+  }
 }
 
 /* ---------- small screens ---------- */
