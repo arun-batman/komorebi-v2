@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ROOMS, ROOM_ORDER, ROOM_SECONDS, describeLimit, formatClock, itemsFor, type Level, type RoomId } from '../game/rooms';
 import { REWARD_AT, isRoomDone, nextGoal, roomPrompt, runResult, totalPlaced, unfinishedRooms, type Progress, type Stars } from '../game/progress';
 import { PuppyArt } from '../ui/art';
-import type { BedroomTheme } from '../three/furniture';
+import type { BedroomTheme, DecorPiece } from '../game/decor';
 import { RoomStage } from './RoomStage';
 import { LightButton } from '../ui/LightButton';
 
@@ -10,6 +10,8 @@ interface Props {
   room: RoomId;
   progress: Progress;
   theme: BedroomTheme;
+  /** The bedroom's decorations (shown in the bedroom only). */
+  decor: DecorPiece[];
   lightsOn: boolean;
   onToggleLights: () => void;
   /** Every thing went back before the clock ran out, in `seconds`. */
@@ -131,6 +133,7 @@ export function RoomScreen(p: Props) {
           lightsOn={p.lightsOn}
           enabled={phase === 'running'}
           onPlace={onPlace}
+          decor={p.room === 'bedroom' ? p.decor : undefined}
         />
 
         {phase === 'ready' && (

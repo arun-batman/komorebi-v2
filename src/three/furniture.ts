@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { HALF_D, HALF_W, ROOM_H, type RoomId } from '../game/rooms';
 import { at, canvasTexture, cyl, group, mat, plane, rbox, sph, torus } from './kit';
 
-export type BedroomTheme = 'classic' | 'princess' | 'space';
+import type { BedroomTheme } from '../game/decor';
+export type { BedroomTheme };
 
 /**
  * 'front' looks in through the open front (wide screens). 'side' looks in across the room's

@@ -2,9 +2,6 @@ import { useEffect } from 'react';
 import { LEVELS, LEVEL_ITEMS, ROOMS, ROOM_ORDER, describeLimit, type Level, type RoomId } from '../game/rooms';
 import { isLevelDone, isLevelOpen, isRewardPlayable, isRoomDone, levelStars, nextGoal, type Progress, type RewardId } from '../game/progress';
 import { DressArt, HouseArt, KoroArt, PuppyArt, RoomArt, TatsuArt } from '../ui/art';
-import type { BedroomTheme } from '../three/furniture';
-import { RoomStage } from './RoomStage';
-import { LightButton } from '../ui/LightButton';
 
 /* ---------- Home ---------- */
 
@@ -199,48 +196,6 @@ export function Rewards({ progress, onPick, onBack, backLabel }: { progress: Pro
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-/* ---------- Dress the bedroom ---------- */
-
-const THEMES: { id: BedroomTheme; label: string }[] = [
-  { id: 'princess', label: 'Princess' },
-  { id: 'space', label: 'Space' },
-  { id: 'classic', label: 'Classic' },
-];
-
-const TIDY_BEDROOM = ROOMS.bedroom.items.map((i) => i.id);
-
-export function Dress({ theme, onTheme, lightsOn, onToggleLights, onBack }: {
-  theme: BedroomTheme;
-  onTheme: (t: BedroomTheme) => void;
-  lightsOn: boolean;
-  onToggleLights: () => void;
-  onBack: () => void;
-}) {
-  return (
-    <div className="screen room-screen dress">
-      <header className="bar">
-        <button className="btn ghost" onClick={onBack} aria-label="Back to rewards">
-          <span aria-hidden>←</span> <span className="back-label">Rewards</span>
-        </button>
-        <h1 className="bar-title">
-          <span className="title-text">Dress the bedroom</span>
-        </h1>
-        <div className="bar-actions">
-          <LightButton on={lightsOn} onToggle={onToggleLights} />
-        </div>
-      </header>
-      <RoomStage room="bedroom" theme={theme} placed={TIDY_BEDROOM} lightsOn={lightsOn} enabled={false} onPlace={() => {}} />
-      <div className="prompt themes" role="radiogroup" aria-label="Bedroom style">
-        {THEMES.map((t) => (
-          <button key={t.id} role="radio" aria-checked={theme === t.id} className={`btn big ${theme === t.id ? 'primary' : 'secondary'}`} onClick={() => onTheme(t.id)}>
-            {t.label}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }

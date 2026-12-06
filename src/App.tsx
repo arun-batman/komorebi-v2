@@ -13,9 +13,10 @@ import {
   type RewardId,
 } from './game/progress';
 import { ROOM_ORDER, type Level, type RoomId } from './game/rooms';
-import type { BedroomTheme } from './three/furniture';
+import { loadDecor, saveDecor, type BedroomTheme, type DecorByTheme } from './game/decor';
 import { RoomScreen } from './screens/RoomScreen';
-import { Dance, Dress, Home, House, Rewards } from './screens/Simple';
+import { Dance, Home, House, Rewards } from './screens/Simple';
+import { Dress } from './screens/Dress';
 import { Tatsu } from './games/Tatsu';
 import { Koro } from './games/Koro';
 
@@ -51,9 +52,11 @@ export function App() {
   const [screen, setScreen] = useState<Screen>({ name: 'home' });
   const [lightsOn, setLightsOn] = useState(true);
   const [theme, setTheme] = useState<BedroomTheme>(loadTheme);
+  const [decor, setDecor] = useState<DecorByTheme>(loadDecor);
   const celebrateTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => saveProgress(progress), [progress]);
+  useEffect(() => saveDecor(decor), [decor]);
   useEffect(() => {
     try {
       localStorage.setItem(THEME_KEY, theme);
@@ -128,6 +131,7 @@ export function App() {
           room={screen.room}
           progress={progress}
           theme={theme}
+          decor={decor[theme]}
           lightsOn={lightsOn}
           onToggleLights={() => setLightsOn((v) => !v)}
           onCleared={onCleared}
@@ -161,6 +165,8 @@ export function App() {
         <Dress
           theme={theme}
           onTheme={setTheme}
+          decor={decor[theme]}
+          onDecor={(pieces) => setDecor((d) => ({ ...d, [theme]: pieces }))}
           lightsOn={lightsOn}
           onToggleLights={() => setLightsOn((v) => !v)}
           onBack={() => go({ name: 'rewards' })}

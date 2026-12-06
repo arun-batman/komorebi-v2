@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ItemDef } from '../game/rooms';
-import { at, capsule, cyl, group, mat, rbox, sph, torus } from './kit';
+import { at, capsule, cyl, group, mat, rbox, softBox, sph, torus } from './kit';
 
 const INK = '#3b3340';
 const WHITE = '#fffaf2';
@@ -30,8 +30,8 @@ function buildItem(def: ItemDef): THREE.Group {
   const a = def.accent ?? WHITE;
   switch (def.kind) {
     case 'pillow': {
-      const p = rbox(0.62, 0.2, 0.42, c, 0.1);
-      const stripe = at(rbox(0.64, 0.05, 0.1, a, 0.02), 0, 0.08, 0);
+      const p = softBox(0.62, 0.16, 0.42, c, 0.07, 0.06);
+      const stripe = at(rbox(0.64, 0.04, 0.1, a, 0.02), 0, 0.06, 0);
       return group(p, stripe);
     }
     case 'plush': {
@@ -239,8 +239,8 @@ function buildItem(def: ItemDef): THREE.Group {
       return group(b, rim, y1, y2);
     }
     case 'zabuton': {
-      const c1 = rbox(0.6, 0.1, 0.6, c, 0.05);
-      const tuft = at(sph(0.035, '#ffd76a'), 0, 0.1, 0);
+      const c1 = softBox(0.6, 0.09, 0.6, c, 0.04, 0.035);
+      const tuft = at(sph(0.035, '#ffd76a'), 0, 0.11, 0);
       return group(c1, tuft);
     }
     case 'kettle': {

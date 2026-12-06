@@ -3,7 +3,9 @@ import { HALF_D, HALF_W, ROOMS, messLayout, type ItemDef, type RoomId } from '..
 import { SIDE_CAMERA, buildRoom, type BedroomTheme, type RoomBuild, type RoomView } from './furniture';
 import { makeItem } from './items';
 import { canvasTexture, isShared } from './kit';
-import { heightUnder, makeHeightField, type HeightField } from './heightField';
+import { heightRange, heightUnder, makeHeightField, type HeightField } from './heightField';
+import { makeDecor } from './decor';
+import { BEDROOM_SLOTS, MAX_DECOR, SLOT_CLEARANCE, decorName, findSpot, sameDecor, type DecorKind, type DecorPiece } from '../game/decor';
 
 export interface RoomSceneOpts {
   room: RoomId;
@@ -15,6 +17,26 @@ export interface RoomSceneOpts {
   /** Whether things can be picked up (off before the clock starts and after it runs out). */
   enabled?: boolean;
   onPlace?: (id: string) => void;
+  /** Bedroom decorations to show (Dress the bedroom places them; the tidy-up game shows them). */
+  decor?: DecorPiece[];
+  /** Dress the bedroom: decorations can be added, moved, turned and taken away. */
+  decorEdit?: boolean;
+  onDecorChange?: (pieces: DecorPiece[]) => void;
+  /** Why a decoration could not go where it was dropped, for the player. */
+  onDecorNote?: (text: string) => void;
+}
+
+/** One decoration in the room. */
+interface DecorRt {
+  piece: DecorPiece;
+  outer: THREE.Group;
+  pick: THREE.Mesh;
+  contact: THREE.Mesh;
+  radius: number;
+  size: THREE.Vector3;
+  center: THREE.Vector3;
+  tPos: THREE.Vector3;
+  held: boolean;
 }
 
 type ItemState = 'floor' | 'held' | 'placed';
@@ -126,12 +148,27 @@ export class RoomScene {
   private onPlace?: (id: string) => void;
   private enabled: boolean;
   private disposed = false;
+  private decor = new Map<string, DecorRt>();
+  private decorRoot = new THREE.Group();
+  /** Furniture tops only: where decorations can stand. `heights` adds the decorations for tidy-up things. */
+  private base!: HeightField;
+  /** Furniture meshes, for finding the surface under the pointer. */
+  private solids: THREE.Object3D[] = [];
+  private decorEdit: boolean;
+  private onDecorChange?: (pieces: DecorPiece[]) => void;
+  private onDecorNote?: (text: string) => void;
+  /** Where the pointer last pointed while carrying a decoration: the drop target. */
+  private dropAt: [number, number] | null = null;
+  private dpress: { id: string; isNew: boolean; from: DecorPiece | null; moved: boolean; x: number; y: number; outside: boolean } | null = null;
 
   constructor(private container: HTMLElement, opts: RoomSceneOpts) {
     this.lightsOn = opts.lightsOn;
     this.dark = opts.lightsOn ? 0 : 1;
     this.onPlace = opts.onPlace;
     this.enabled = opts.enabled ?? true;
+    this.decorEdit = !!opts.decorEdit;
+    this.onDecorChange = opts.onDecorChange;
+    this.onDecorNote = opts.onDecorNote;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -170,7 +207,10 @@ export class RoomScene {
     this.view = viewFor(r0.width / Math.max(1, r0.height));
     this.build = buildRoom(opts.room, opts.theme, this.view);
     this.scene.add(this.build.root);
+    this.scene.add(this.decorRoot);
     this.measureFurniture();
+    if (opts.room === 'bedroom') for (const p of opts.decor ?? []) this.addDecor(p, true);
+    this.measureWithDecor();
     this.addItems(opts.room, opts.items ?? ROOMS[opts.room].items, opts.placed);
     this.applyLight();
 
@@ -193,6 +233,8 @@ export class RoomScene {
     const mess = messLayout(room, defs);
     const pickGeo = new THREE.SphereGeometry(1, 10, 8);
     const pickMat = new THREE.MeshBasicMaterial({ visible: false });
+    // Floor spots already used by earlier things, so nudged things don't land on each other.
+    const taken: [number, number, number][] = [];
     defs.forEach((def, i) => {
       const inner = makeItem(def);
       const pose = new THREE.Group();
@@ -209,7 +251,20 @@ export class RoomScene {
       pick.userData.itemId = def.id;
       inner.add(pick);
 
-      const m = mess[i];
+      const m = { ...mess[i] };
+      if (this.decor.size) {
+        // Keep the mess off any decorations: nearest bare bit of floor.
+        const r = Math.max(0.1, Math.max(size.x, size.z) / 2);
+        const clear = (x: number, z: number) =>
+          Math.abs(x) < HALF_W - 0.4 &&
+          Math.abs(z) < HALF_D - 0.4 &&
+          heightUnder(this.base, x, z, r) < 0.04 &&
+          [...this.decor.values()].every((d) => Math.hypot(d.piece.x - x, d.piece.z - z) >= d.radius + r + 0.05) &&
+          taken.every(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) >= tr + r + 0.03);
+        const spot = findSpot(m.x, m.z, clear, 3, 0.08);
+        if (spot) [m.x, m.z] = spot;
+        taken.push([m.x, m.z, r]);
+      }
       const wall = def.orient === 'wall';
       // Wall items and the umbrella lie flat when they're left on the floor; everything else
       // stands on its own base, so it sits on the floor rather than teetering on an edge.
@@ -464,6 +519,32 @@ export class RoomScene {
       const hit = ray.intersectObjects(solids, false)[0];
       return hit ? hit.point.y : 0;
     });
+    this.base = this.heights;
+    this.solids = solids;
+  }
+
+  /** In the tidy-up game decorations are furniture too: things are carried over them, never through. */
+  private measureWithDecor() {
+    if (this.decorEdit || !this.decor.size) return;
+    const solids: THREE.Object3D[] = [];
+    this.build.root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && !o.userData.wallSide) solids.push(o);
+    });
+    for (const d of this.decor.values()) {
+      d.outer.updateMatrixWorld(true);
+      d.outer.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && o !== d.pick) solids.push(o);
+      });
+    }
+    const ray = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, -1, 0);
+    const from = new THREE.Vector3();
+    ray.far = OVERHEAD + 0.5;
+    this.heights = makeHeightField(-HALF_W, -HALF_D, HALF_W, HALF_D, 0.1, (x, z) => {
+      ray.set(from.set(x, OVERHEAD, z), down);
+      const hit = ray.intersectObjects(solids, false)[0];
+      return hit ? hit.point.y : 0;
+    });
   }
 
   /** Height a thing must be carried at to clear whatever is under its footprint. */
@@ -479,6 +560,7 @@ export class RoomScene {
     this.build = buildRoom(this.roomId, this.theme, view);
     this.scene.add(this.build.root);
     this.measureFurniture();
+    this.measureWithDecor();
     for (const [id, ring] of this.rings) this.orientRing(ring, this.items.get(id)!.def);
     this.applyLight();
   }
@@ -519,6 +601,7 @@ export class RoomScene {
 
   private onDown = (e: PointerEvent) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (this.decorEdit) return this.decorDown(e);
     if (!this.enabled) return;
     const { x, y } = this.local(e);
     const id = this.hitItem(x, y);
@@ -534,6 +617,7 @@ export class RoomScene {
   };
 
   private onMove = (e: PointerEvent) => {
+    if (this.decorEdit) return this.decorMove(e);
     const { x, y } = this.local(e);
     if (!this.press) {
       this.renderer.domElement.style.cursor = this.enabled && this.hitItem(x, y) ? 'grab' : 'default';
@@ -549,6 +633,7 @@ export class RoomScene {
   };
 
   private onUp = (e: PointerEvent) => {
+    if (this.decorEdit) return this.decorUp(e);
     const p = this.press;
     this.press = null;
     if (!p || !p.id) return;
@@ -568,6 +653,10 @@ export class RoomScene {
   };
 
   private onCancel = () => {
+    if (this.dpress) {
+      this.dropDecor(this.dpress, null);
+      this.dpress = null;
+    }
     if (this.press?.id && this.press.moved) this.release(this.press.id);
     this.press = null;
   };
@@ -697,6 +786,19 @@ export class RoomScene {
       }
     }
 
+    for (const d of this.decor.values()) {
+      const o = d.outer.position;
+      o.lerp(d.tPos, k);
+      // Settling onto its spot it comes down over furniture, not through the side of it.
+      if (!d.held) o.y = Math.max(o.y, Math.min(d.tPos.y, heightUnder(this.base, o.x, o.z, d.radius * 0.9)));
+      const dy = ((((d.piece.yaw - d.outer.rotation.y + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+      d.outer.rotation.y += dy * k;
+      const want = d.held ? 1.08 : 1;
+      d.outer.scale.setScalar(d.outer.scale.x + (want - d.outer.scale.x) * k);
+      const surface = d.held ? heightUnder(this.base, o.x, o.z, 0.04) : d.tPos.y;
+      this.shadowUnder(d.contact, d.outer, 0, d.size, d.center, surface);
+    }
+
     const focus = this.press?.moved ? this.press.id : this.selected;
     for (const [id, ring] of this.rings) {
       const pulse = id === focus ? 1.15 + Math.sin(this.time * 8) * 0.12 : 1 + Math.sin(this.time * 2.5 + id.length) * 0.04;
@@ -750,17 +852,23 @@ export class RoomScene {
     if (wall) return;
     const onSlot = rt.state === 'placed' || rt.snapped;
     const base = onSlot ? rt.def.slot[1] : heightUnder(this.heights, o.x, o.z, 0.04);
+    this.shadowUnder(c, rt.outer, rt.inner.rotation.x, rt.size, rt.center, base);
+  }
+
+  /** Soft oval the size of a thing's footprint on the surface under it; fainter and wider as it lifts. */
+  private shadowUnder(c: THREE.Mesh, outer: THREE.Object3D, tiltX: number, size: THREE.Vector3, center: THREE.Vector3, base: number) {
+    const o = outer.position;
     const lift = Math.max(0, o.y - base);
     const t = Math.min(1, lift / 1.1);
     // Shaped like the item's own footprint (a long car gets a long shadow), turned with it,
     // and sitting under the middle of the item rather than under its pivot.
-    const flat = Math.abs(rt.inner.rotation.x) > 0.7;
-    const s = rt.outer.scale.x;
-    const fw = rt.size.x * s;
-    const fd = (flat ? rt.size.y : rt.size.z) * s;
-    const ox = rt.center.x * s;
-    const oz = (flat ? -rt.center.y : rt.center.z) * s;
-    const yaw = rt.outer.rotation.y;
+    const flat = Math.abs(tiltX) > 0.7;
+    const s = outer.scale.x;
+    const fw = size.x * s;
+    const fd = (flat ? size.y : size.z) * s;
+    const ox = center.x * s;
+    const oz = (flat ? -center.y : center.z) * s;
+    const yaw = outer.rotation.y;
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
     const grow = 1.3 + t * 0.5;
@@ -771,6 +879,16 @@ export class RoomScene {
   }
 
   private updateTag(focus: string | null) {
+    if (this.dpress?.moved) {
+      const d = this.decor.get(this.dpress.id);
+      if (d) {
+        const p = this.project(d.outer.position.clone().add(new THREE.Vector3(0, d.size.y + 0.25, 0)));
+        this.tag.textContent = this.dpress.outside ? 'Put away' : decorName(d.piece.kind);
+        this.tag.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -100%)`;
+        this.tag.classList.add('show');
+        return;
+      }
+    }
     const rt = focus ? this.items.get(focus) : undefined;
     if (!rt || rt.state === 'placed') {
       this.tag.classList.remove('show');
@@ -784,5 +902,209 @@ export class RoomScene {
 
   private render() {
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /* ---------- decorations ---------- */
+
+  /** Pieces as they stand now, in the order they were added. */
+  decorPieces(): DecorPiece[] {
+    return [...this.decor.values()].map((d) => ({ ...d.piece }));
+  }
+
+  /** Brings the room in line with `pieces` (e.g. after Clear); no-op when nothing differs. */
+  setDecor(pieces: DecorPiece[]) {
+    if (this.roomId !== 'bedroom' || sameDecor(pieces, this.decorPieces())) return;
+    const keep = new Set(pieces.map((p) => p.id));
+    for (const id of [...this.decor.keys()]) if (!keep.has(id)) this.removeDecor(id);
+    for (const p of pieces) {
+      const d = this.decor.get(p.id);
+      if (!d) this.addDecor(p, true);
+      else {
+        d.piece = { ...p };
+        d.tPos.set(p.x, this.restHeight(p.x, p.z, d.radius), p.z);
+      }
+    }
+    this.measureWithDecor();
+  }
+
+  /**
+   * Starts dragging a new decoration straight from the tray: the pointer that pressed the tray
+   * tile now carries the piece into the room. Returns false when the room is full.
+   */
+  grabNewDecor(kind: DecorKind, e: PointerEvent): boolean {
+    if (!this.decorEdit || this.decor.size >= MAX_DECOR) return false;
+    const id = `${kind}-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
+    const d = this.addDecor({ id, kind, x: 0, z: HALF_D - 0.6, yaw: 0 }, false);
+    d.outer.position.set(0, 1.2, HALF_D - 0.4);
+    this.renderer.domElement.setPointerCapture(e.pointerId);
+    const { x, y } = this.local(e);
+    this.dpress = { id, isNew: true, from: null, moved: true, x, y, outside: true };
+    d.held = true;
+    this.carryDecor(d, x, y);
+    return true;
+  }
+
+  private addDecor(p: DecorPiece, settle: boolean): DecorRt {
+    const inner = makeDecor(p.kind);
+    const outer = new THREE.Group();
+    outer.add(inner);
+    const box = new THREE.Box3().setFromObject(inner);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const pick = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ visible: false }));
+    pick.scale.setScalar(Math.max(0.3, Math.max(size.x, size.y, size.z) * 0.6));
+    pick.position.copy(center);
+    pick.userData.decorId = p.id;
+    outer.add(pick);
+    const contact = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: contactTexture(), transparent: true, depthWrite: false, toneMapped: false }),
+    );
+    contact.renderOrder = 1;
+    this.decorRoot.add(outer, contact);
+    // Round footprint: half the diagonal, so it clears neighbours whichever way it is turned.
+    const radius = Math.max(0.12, Math.hypot(size.x, size.z) / 2);
+    const d: DecorRt = { piece: { ...p }, outer, pick, contact, radius, size, center, tPos: new THREE.Vector3(), held: false };
+    this.decor.set(p.id, d);
+    const y = this.restHeight(p.x, p.z, radius);
+    d.tPos.set(p.x, y, p.z);
+    if (settle) {
+      outer.position.copy(d.tPos);
+      outer.rotation.y = p.yaw;
+    }
+    return d;
+  }
+
+  private removeDecor(id: string) {
+    const d = this.decor.get(id);
+    if (!d) return;
+    this.decorRoot.remove(d.outer, d.contact);
+    disposeTree(d.outer);
+    disposeTree(d.contact);
+    this.decor.delete(id);
+  }
+
+  private restHeight(x: number, z: number, r: number) {
+    return heightUnder(this.base, x, z, r * 0.7);
+  }
+
+  /** A decoration may stand here: inside the room, level all the way under it, clear of others and of tidy-up spots. */
+  private decorFits(d: DecorRt, x: number, z: number) {
+    return this.decorProblem(d, x, z) === null;
+  }
+
+  /** Why a decoration can't stand at (x, z), in the player's words; null if it can. */
+  private decorProblem(d: DecorRt, x: number, z: number): string | null {
+    const r = d.radius;
+    if (Math.abs(x) > HALF_W - r - 0.05 || Math.abs(z) > HALF_D - r - 0.05) return 'Too close to the wall';
+    for (const s of BEDROOM_SLOTS) if (Math.hypot(s.x - x, s.z - z) < r + SLOT_CLEARANCE) return `That spot is for the ${s.name}`;
+    const [lo, hi] = heightRange(this.base, x, z, r * 0.8);
+    if (hi - lo > 0.03 || hi > 1.9) return 'It needs a flat spot to stand on';
+    for (const o of this.decor.values()) {
+      if (o === d) continue;
+      if (Math.hypot(o.piece.x - x, o.piece.z - z) < o.radius + r + 0.02) return 'Something is already there';
+    }
+    return null;
+  }
+
+  private hitDecor(x: number, y: number): string | null {
+    const picks = [...this.decor.values()].map((d) => d.pick);
+    const hits = this.rayFrom(x, y).intersectObjects(picks, false);
+    return hits.length ? (hits[0].object.userData.decorId as string) : null;
+  }
+
+  /** The top surface the pointer is over (bed, chest, floor...): what the player sees under the finger. */
+  private surfaceAt(x: number, y: number): [number, number] | null {
+    const rc = this.rayFrom(x, y);
+    const n = new THREE.Vector3();
+    for (const h of rc.intersectObjects(this.solids, false)) {
+      if (!h.face) continue;
+      n.copy(h.face.normal).transformDirection(h.object.matrixWorld);
+      if (n.y > 0.5) return [h.point.x, h.point.z];
+    }
+    const p = new THREE.Vector3();
+    return rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p) ? [p.x, p.z] : null;
+  }
+
+  /** Carries a decoration over the surface under the pointer, high enough to clear the furniture beneath it. */
+  private carryDecor(d: DecorRt, x: number, y: number) {
+    const at = this.surfaceAt(x, y);
+    if (!at) return;
+    const hx = THREE.MathUtils.clamp(at[0], -HALF_W + d.radius, HALF_W - d.radius);
+    const hz = THREE.MathUtils.clamp(at[1], -HALF_D + d.radius, HALF_D - d.radius);
+    d.tPos.set(hx, heightUnder(this.base, hx, hz, d.radius) + CARRY_GAP, hz);
+    this.dropAt = [at[0], at[1]];
+  }
+
+  private decorDown(e: PointerEvent) {
+    const { x, y } = this.local(e);
+    const id = this.hitDecor(x, y);
+    if (!id) return;
+    this.renderer.domElement.setPointerCapture(e.pointerId);
+    this.dpress = { id, isNew: false, from: { ...this.decor.get(id)!.piece }, moved: false, x, y, outside: false };
+  }
+
+  private decorMove(e: PointerEvent) {
+    const { x, y } = this.local(e);
+    const p = this.dpress;
+    if (!p) {
+      this.renderer.domElement.style.cursor = this.hitDecor(x, y) ? 'grab' : 'default';
+      return;
+    }
+    const d = this.decor.get(p.id);
+    if (!d) return;
+    if (!p.moved && Math.hypot(x - p.x, y - p.y) > DRAG_START_PX) p.moved = true;
+    if (!p.moved) return;
+    d.held = true;
+    // Below or beside the room (over the tray): letting go there puts it away.
+    p.outside = x < 0 || y < 0 || x > this.width || y > this.height;
+    this.carryDecor(d, x, y);
+    this.renderer.domElement.style.cursor = 'grabbing';
+  }
+
+  private decorUp(e: PointerEvent) {
+    const p = this.dpress;
+    this.dpress = null;
+    this.renderer.domElement.style.cursor = 'default';
+    if (!p) return;
+    const d = this.decor.get(p.id);
+    if (!d) return;
+    if (!p.moved) {
+      // A tap turns it an eighth of a turn.
+      d.piece.yaw = (d.piece.yaw + Math.PI / 4) % TAU;
+      this.onDecorChange?.(this.decorPieces());
+      return;
+    }
+    const { x, y } = this.local(e);
+    const outside = x < 0 || y < 0 || x > this.width || y > this.height;
+    this.dropDecor(p, outside ? 'away' : this.dropAt ?? [d.tPos.x, d.tPos.z]);
+  }
+
+  /** Lets go of a carried decoration: at the nearest spot it fits, back where it was, or into the tray. */
+  private dropDecor(p: { id: string; isNew: boolean; from: DecorPiece | null }, at: [number, number] | 'away' | null) {
+    const d = this.decor.get(p.id);
+    if (!d) return;
+    d.held = false;
+    let spot: [number, number] | null = null;
+    if (at && at !== 'away') {
+      // Stay on the surface it was dropped on (the bed, the floor...), nudged to the nearest free bit;
+      // only a small nudge may change surface, so nothing ends up hidden somewhere unexpected.
+      const level = heightUnder(this.base, at[0], at[1], 0.05);
+      const same = (x: number, z: number) => Math.abs(this.restHeight(x, z, d.radius) - level) < 0.04 && this.decorFits(d, x, z);
+      spot = findSpot(at[0], at[1], same, 0.7, 0.05) ?? findSpot(at[0], at[1], (x, z) => this.decorFits(d, x, z), 0.25, 0.05);
+      if (!spot) this.onDecorNote?.(this.decorProblem(d, at[0], at[1]) ?? 'No room there');
+    }
+    if (spot) {
+      d.piece.x = spot[0];
+      d.piece.z = spot[1];
+    } else if (at !== 'away' && p.from) {
+      d.piece = { ...p.from };
+    } else {
+      this.removeDecor(p.id);
+      this.onDecorChange?.(this.decorPieces());
+      return;
+    }
+    d.tPos.set(d.piece.x, this.restHeight(d.piece.x, d.piece.z, d.radius), d.piece.z);
+    this.onDecorChange?.(this.decorPieces());
   }
 }

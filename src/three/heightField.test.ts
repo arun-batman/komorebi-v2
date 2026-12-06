@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heightUnder, makeHeightField } from './heightField';
+import { heightRange, heightUnder, makeHeightField } from './heightField';
 
 // A 4 × 2 m floor with a 0.6 m tall bed covering x 1..2 and a 0.9 m table at x -1.5..-1.
 const top = (x: number) => (x > 1 && x < 2 ? 0.6 : x > -1.5 && x < -1 ? 0.9 : 0);
@@ -21,5 +21,12 @@ describe('height field', () => {
   it('stays inside the map at the edges', () => {
     expect(heightUnder(field, -5, 5, 0.5)).toBe(0);
     expect(heightUnder(field, 1.99, 0.99, 1)).toBeCloseTo(0.6);
+  });
+
+  it('tells a level spot from one hanging over an edge', () => {
+    expect(heightRange(field, 1.5, 0, 0.3)).toEqual([expect.closeTo(0.6), expect.closeTo(0.6)]);
+    const [lo, hi] = heightRange(field, 1.05, 0, 0.3);
+    expect(lo).toBe(0);
+    expect(hi).toBeCloseTo(0.6);
   });
 });

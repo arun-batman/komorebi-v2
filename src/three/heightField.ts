@@ -45,3 +45,23 @@ export function heightUnder(f: HeightField, x: number, z: number, r: number): nu
     }
   return top;
 }
+
+/** Lowest and highest surface within `r` of (x, z): equal when a thing that wide sits level. */
+export function heightRange(f: HeightField, x: number, z: number, r: number): [number, number] {
+  const i0 = Math.max(0, Math.floor((x - r - f.x0) / f.cell));
+  const i1 = Math.min(f.cols - 1, Math.floor((x + r - f.x0) / f.cell));
+  const j0 = Math.max(0, Math.floor((z - r - f.z0) / f.cell));
+  const j1 = Math.min(f.rows - 1, Math.floor((z + r - f.z0) / f.cell));
+  let lo = Infinity;
+  let hi = 0;
+  for (let j = j0; j <= j1; j++)
+    for (let i = i0; i <= i1; i++) {
+      const cx = f.x0 + (i + 0.5) * f.cell;
+      const cz = f.z0 + (j + 0.5) * f.cell;
+      if (Math.hypot(cx - x, cz - z) > r) continue;
+      const v = f.h[j * f.cols + i];
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+  return lo === Infinity ? [heightUnder(f, x, z, 0), heightUnder(f, x, z, 0)] : [lo, hi];
+}

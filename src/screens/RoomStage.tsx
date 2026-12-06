@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
+import type { DecorPiece } from '../game/decor';
 import { ROOMS, type ItemDef, type RoomId } from '../game/rooms';
 import type { BedroomTheme } from '../three/furniture';
 import { RoomScene } from '../three/RoomScene';
@@ -12,6 +13,14 @@ interface Props {
   lightsOn: boolean;
   enabled?: boolean;
   onPlace: (id: string) => void;
+  /** Bedroom decorations to show. */
+  decor?: DecorPiece[];
+  /** Dress the bedroom: decorations can be placed, moved and put away. */
+  decorEdit?: boolean;
+  onDecorChange?: (pieces: DecorPiece[]) => void;
+  onDecorNote?: (text: string) => void;
+  /** Gives the screen the live scene, e.g. to start dragging a piece from the tray. */
+  apiRef?: MutableRefObject<RoomScene | null>;
 }
 
 declare global {
@@ -21,21 +30,25 @@ declare global {
 }
 
 /** The one 3D room. House cleanup and Dress the bedroom both render through this. */
-export function RoomStage({ room, theme, items, placed, lightsOn, enabled = true, onPlace }: Props) {
+export function RoomStage({ room, theme, items, placed, lightsOn, enabled = true, onPlace, decor, decorEdit = false, onDecorChange, onDecorNote, apiRef }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<RoomScene | null>(null);
   const placeRef = useRef(onPlace);
+  const decorRef = useRef(onDecorChange);
+  const noteRef = useRef(onDecorNote);
   const placedSet = useMemo(() => new Set(placed), [placed]);
   const defs = items ?? ROOMS[room].items;
   const itemsKey = defs.map((d) => d.id).join(',');
-  const initial = useRef({ placedSet, lightsOn, enabled, defs });
+  const initial = useRef({ placedSet, lightsOn, enabled, defs, decor });
 
   useEffect(() => {
     placeRef.current = onPlace;
-  }, [onPlace]);
+    decorRef.current = onDecorChange;
+    noteRef.current = onDecorNote;
+  }, [onPlace, onDecorChange, onDecorNote]);
 
   useEffect(() => {
-    initial.current = { placedSet, lightsOn, enabled, defs };
+    initial.current = { placedSet, lightsOn, enabled, defs, decor };
   });
 
   useEffect(() => {
@@ -48,14 +61,24 @@ export function RoomStage({ room, theme, items, placed, lightsOn, enabled = true
       lightsOn: initial.current.lightsOn,
       enabled: initial.current.enabled,
       onPlace: (id) => placeRef.current(id),
+      decor: initial.current.decor,
+      decorEdit,
+      onDecorChange: (pieces) => decorRef.current?.(pieces),
+      onDecorNote: (text) => noteRef.current?.(text),
     });
     scene.current = s;
+    if (apiRef) apiRef.current = s;
     if (import.meta.env.DEV) window.__komorebiStage = s;
     return () => {
       s.dispose();
       scene.current = null;
+      if (apiRef) apiRef.current = null;
     };
-  }, [room, theme, itemsKey]);
+  }, [room, theme, itemsKey, decorEdit, apiRef]);
+
+  useEffect(() => {
+    if (decor) scene.current?.setDecor(decor);
+  }, [decor]);
 
   useEffect(() => {
     scene.current?.setPlaced(placedSet);

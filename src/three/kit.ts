@@ -68,6 +68,35 @@ export function rbox(w: number, h: number, d: number, color: string | THREE.Mate
   return mesh(geo, typeof color === 'string' ? mat(color) : color);
 }
 
+/**
+ * A soft cushion or pillow: base flat on y=0 so it sits on a bed or sofa (a fully rounded box
+ * only touches along a line and looks like it hovers), with a puffed-up middle on top.
+ */
+export function softBox(w: number, h: number, d: number, color: string | THREE.Material, r = 0.08, puff = 0.05): THREE.Mesh {
+  const rad = Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001);
+  const key = `sb${w.toFixed(3)}|${h.toFixed(3)}|${d.toFixed(3)}|${rad.toFixed(3)}|${puff.toFixed(3)}`;
+  const geo = cachedGeo(key, () => {
+    const g = new RoundedBoxGeometry(w, h, d, 4, Math.max(rad, 0.001));
+    g.translate(0, h / 2, 0);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      let y = pos.getY(i);
+      // Squash the lower rounding so almost the whole underside rests on the surface.
+      if (y < h / 2) y *= 0.3 + 0.7 * (y / (h / 2)) ** 2;
+      // Puff the top: highest in the middle, falling to the seams.
+      const nx = Math.min(1, Math.abs(x) / (w / 2));
+      const nz = Math.min(1, Math.abs(z) / (d / 2));
+      y += puff * (1 - nx * nx) * (1 - nz * nz) * (y / h);
+      pos.setY(i, y);
+    }
+    g.computeVertexNormals();
+    return g;
+  });
+  return mesh(geo, typeof color === 'string' ? mat(color) : color);
+}
+
 export function cyl(rTop: number, rBot: number, h: number, color: string | THREE.Material, seg = 24): THREE.Mesh {
   const key = `cy${rTop}|${rBot}|${h}|${seg}`;
   const geo = cachedGeo(key, () => {
