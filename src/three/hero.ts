@@ -41,9 +41,10 @@ export class HeroRig {
   animate(t: number, dt: number, m: HeroMotion) {
     const p = this.p;
     const ease = 1 - Math.exp(-dt * 10);
-    this.walkAmt += ((m.speed > 0.05 ? Math.min(1, m.speed / 1.6) : 0) - this.walkAmt) * ease;
+    this.walkAmt += ((m.speed > 0.05 ? Math.min(1, m.speed / 2.5) : 0) - this.walkAmt) * ease;
     this.reach += ((m.carrying ? 1 : 0) - this.reach) * ease;
-    this.phase += dt * (4 + m.speed * 4.5);
+    // Faster legs as they speed up, but not a blur at a full dash.
+    this.phase += dt * (5 + Math.min(m.speed, 5) * 3.6);
     const w = this.walkAmt;
     const s = Math.sin(this.phase);
 

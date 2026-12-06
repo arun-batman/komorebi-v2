@@ -517,6 +517,17 @@ button {
   animation: tick 0.5s ease-in-out infinite alternate;
 }
 
+.timer .no-rush {
+  min-width: 0;
+  font-size: 20px;
+  white-space: nowrap;
+}
+
+.timer.untimed .timer-bar i {
+  background: #ffb84f;
+  transition: transform 0.3s ease;
+}
+
 .timer.lost .timer-secs {
   color: var(--red);
 }
@@ -1997,11 +2008,77 @@ button {
   font-weight: 900;
 }
 
-.hero-tip {
-  margin: 0 auto 28px;
-  padding: 0 20px;
+.hero-age {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 20px 26px;
+}
+
+.age-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 14px;
+}
+
+.age-label {
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.age-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.age-stepper .btn {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.age-input {
+  width: 76px;
+  height: 52px;
+  border: 4px solid var(--ink);
+  border-radius: 14px;
+  background: var(--paper);
+  font: inherit;
+  font-size: 26px;
+  font-weight: 900;
+  text-align: center;
+  color: var(--ink);
+}
+
+.age-input:focus-visible {
+  outline: 3px solid #4f8ee0;
+  outline-offset: 2px;
+}
+
+.age-input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+.age-help {
+  margin: 0;
   max-width: 440px;
+  min-height: 1.4em;
   text-align: center;
   font-weight: 700;
   opacity: 0.8;
+}
+
+.age-help.bad {
+  color: var(--red);
+  opacity: 1;
+}
+
+.hero-age .btn.big:disabled {
+  opacity: 0.55;
+  cursor: default;
 }

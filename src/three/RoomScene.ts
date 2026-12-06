@@ -242,7 +242,10 @@ export class RoomScene {
     this.scene.add(this.build.root);
     this.scene.add(this.decorRoot);
     this.measureFurniture();
-    if (opts.room === 'bedroom') for (const p of opts.decor ?? []) this.addDecor(p, true);
+    if (opts.room === 'bedroom') {
+      for (const p of opts.decor ?? []) this.addDecor(p, true);
+      this.resettleDecor();
+    }
     this.measureWithDecor();
     this.addItems(opts.room, opts.items ?? ROOMS[opts.room].items, opts.placed);
     if (opts.hero && !this.decorEdit) this.addHero(opts.hero);
@@ -839,13 +842,14 @@ export class RoomScene {
       h.path = [];
     } else if (!h.goal || Math.hypot(goal[0] - h.goal[0], goal[1] - h.goal[1]) > 0.2 || h.repathIn <= 0) {
       h.goal = goal;
-      h.repathIn = 0.5;
+      h.repathIn = 0.25;
       h.stand = nearestOpen(grid, goal[0], goal[1], 4);
       const there = Math.hypot(goal[0] - h.x, goal[1] - h.z) <= near;
       h.path = !h.stand || there ? [] : findPath(grid, h.x, h.z, h.stand[0], h.stand[1], this.messCost) ?? [];
     }
 
-    // Walk the path; a little quicker over longer stretches, like a child hurrying.
+    // Walk the path: a brisk trot, breaking into a dash over longer stretches so the hero keeps
+    // up with a quick player instead of trailing behind.
     let speed = 0;
     if (h.path.length) {
       const [tx, tz] = h.path[0];
@@ -853,7 +857,7 @@ export class RoomScene {
       const dz = tz - h.z;
       const d = Math.hypot(dx, dz);
       const left = d + h.path.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - h.path[i][0], p[1] - h.path[i][1]), 0);
-      speed = Math.min(2.8, 1.4 + left * 0.5);
+      speed = Math.min(7, 3 + left * 1.6);
       const step = speed * dt;
       if (d <= step) {
         h.x = tx;
@@ -863,7 +867,7 @@ export class RoomScene {
         h.x += (dx / d) * step;
         h.z += (dz / d) * step;
       }
-      h.yaw = turnToward(h.yaw, Math.atan2(dx, dz), dt * 12);
+      h.yaw = turnToward(h.yaw, Math.atan2(dx, dz), dt * 16);
       if (h.goal && Math.hypot(h.goal[0] - h.x, h.goal[1] - h.z) <= near) h.path = [];
     } else if (h.goal) {
       h.yaw = turnToward(h.yaw, Math.atan2(h.goal[0] - h.x, h.goal[1] - h.z), dt * 8);
@@ -1077,6 +1081,7 @@ export class RoomScene {
         d.tPos.set(p.x, this.restHeight(p.x, p.z, d.radius), p.z);
       }
     }
+    this.resettleDecor();
     this.measureWithDecor();
   }
 
@@ -1126,6 +1131,28 @@ export class RoomScene {
       outer.rotation.y = p.yaw;
     }
     return d;
+  }
+
+  /**
+   * Decorations saved before the room gained new furniture (the crib) may stand where it is now:
+   * each one that no longer fits moves to the nearest spot that does, or is put away if none.
+   */
+  private resettleDecor() {
+    let moved = false;
+    for (const d of [...this.decor.values()]) {
+      if (d.held || this.decorFits(d, d.piece.x, d.piece.z)) continue;
+      moved = true;
+      const spot = findSpot(d.piece.x, d.piece.z, (x, z) => this.decorFits(d, x, z), 3, 0.1);
+      if (!spot) {
+        this.removeDecor(d.piece.id);
+        continue;
+      }
+      [d.piece.x, d.piece.z] = spot;
+      d.tPos.set(spot[0], this.restHeight(spot[0], spot[1], d.radius), spot[1]);
+      d.outer.position.copy(d.tPos);
+    }
+    // Dress the bedroom saves the new places, so the pieces stay where they now stand.
+    if (moved && this.decorEdit) queueMicrotask(() => !this.disposed && this.onDecorChange?.(this.decorPieces()));
   }
 
   private removeDecor(id: string) {

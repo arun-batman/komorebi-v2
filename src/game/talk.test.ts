@@ -30,3 +30,21 @@ describe('talking to the family and pets', () => {
     expect(isSpeaker(3)).toBe(false);
   });
 });
+
+describe('tips for young players without a clock', () => {
+  beforeEach(() => resetChats());
+
+  it('never mention the clock or stars for speed', () => {
+    const untimed = Object.keys(SPEAKERS).flatMap((id) => {
+      const s = SPEAKERS[id as keyof typeof SPEAKERS];
+      return (s.untimedChats ?? s.chats).flat();
+    });
+    expect(untimed.join(' ')).not.toMatch(/seconds|minutes|clock stops|fastest/);
+  });
+
+  it('uses the relaxed tips only when untimed', () => {
+    expect(nextChat('grandpa', false).pages).toEqual(SPEAKERS.grandpa.untimedChats![0]);
+    resetChats();
+    expect(nextChat('grandpa', true).pages).toEqual(SPEAKERS.grandpa.chats[0]);
+  });
+});

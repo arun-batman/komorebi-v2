@@ -67,6 +67,12 @@ describe('timer', () => {
     expect(runResult(5, 5, 120)).toBe('won');
   });
 
+  it('never runs out for young players without a clock', () => {
+    expect(runResult(4, 5, 120, false)).toBe('running');
+    expect(runResult(4, 5, 3600, false)).toBe('running');
+    expect(runResult(5, 5, 600, false)).toBe('won');
+  });
+
   it('shows the clock as m:ss and the limit in words', () => {
     expect(formatClock(120)).toBe('2:00');
     expect(formatClock(65.2)).toBe('1:06');

@@ -16,7 +16,7 @@ import { ROOM_ORDER, type Level, type RoomId } from './game/rooms';
 import { loadDecor, saveDecor, type BedroomTheme, type DecorByTheme } from './game/decor';
 import { RoomScreen } from './screens/RoomScreen';
 import { ChooseHero, Dance, Home, House, Rewards } from './screens/Simple';
-import { loadHero, saveHero, type Hero } from './game/hero';
+import { isTimed, loadAge, loadHero, saveAge, saveHero, type Hero } from './game/hero';
 import { Dress } from './screens/Dress';
 import { Tatsu } from './games/Tatsu';
 import { Koro } from './games/Koro';
@@ -56,6 +56,9 @@ export function App() {
   const [theme, setTheme] = useState<BedroomTheme>(loadTheme);
   const [decor, setDecor] = useState<DecorByTheme>(loadDecor);
   const [hero, setHero] = useState<Hero | null>(loadHero);
+  const [age, setAge] = useState<number | null>(loadAge);
+  // Until an age is chosen, play it safe with the clock on (the chooser asks before any room).
+  const timed = age === null || isTimed(age);
   const celebrateTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => saveProgress(progress), [progress]);
@@ -110,7 +113,7 @@ export function App() {
       return (
         <Home
           started={hasStarted(progress)}
-          onStart={() => go({ name: hero ? 'house' : 'hero' })}
+          onStart={() => go({ name: hero && age ? 'house' : 'hero' })}
           onRestart={() => {
             setProgress(emptyProgress());
             // A fresh day: choose who to play as again.
@@ -122,9 +125,12 @@ export function App() {
       return (
         <ChooseHero
           current={hero}
-          onPick={(h) => {
+          age={age}
+          onPick={(h, a) => {
             setHero(h);
             saveHero(h);
+            setAge(a);
+            saveAge(a);
             go({ name: 'house' });
           }}
           onBack={() => go({ name: 'home' })}
@@ -134,6 +140,7 @@ export function App() {
       return (
         <House
           progress={progress}
+          timed={timed}
           onLevel={pickLevel}
           onRoom={(room) => go({ name: 'room', room })}
           onHome={() => go({ name: 'home' })}
@@ -150,6 +157,7 @@ export function App() {
           decor={decor[theme]}
           lightsOn={lightsOn}
           hero={hero ?? 'boy'}
+          timed={timed}
           onToggleLights={() => setLightsOn((v) => !v)}
           onCleared={onCleared}
           onHouse={() => go({ name: 'house' })}

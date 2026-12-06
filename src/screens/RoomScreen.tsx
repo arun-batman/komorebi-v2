@@ -18,6 +18,8 @@ interface Props {
   lightsOn: boolean;
   /** The player's character, walking about the room. */
   hero: Hero;
+  /** Against the clock (age 6 and up), or at the player's own pace. */
+  timed: boolean;
   onToggleLights: () => void;
   /** Every thing went back before the clock ran out, in `seconds`. */
   onCleared: (room: RoomId, seconds: number) => void;
@@ -47,19 +49,20 @@ export function RoomScreen(p: Props) {
   // While someone is talking the room stands still, clock included.
   const pausedAt = useRef<number | null>(null);
   const placedRef = useRef(placed);
-  const { onCleared } = p;
+  const { onCleared, timed } = p;
 
   const finish = useCallback(
     (result: 'won' | 'lost', at: number) => {
       setPhase(result);
-      setElapsed(Math.min(at, ROOM_SECONDS));
+      setElapsed(timed ? Math.min(at, ROOM_SECONDS) : at);
       if (result === 'won') {
         setFinishTime(at);
         setParty(true);
-        onCleared(p.room, at);
+        // No clock, no race: every tidy room is worth all three stars.
+        onCleared(p.room, timed ? at : 0);
       }
     },
-    [onCleared, p.room],
+    [onCleared, p.room, timed],
   );
 
   // The clock: a rAF tick while running; the run ends on the last thing put back or at zero.
@@ -68,22 +71,22 @@ export function RoomScreen(p: Props) {
     let raf = 0;
     const tick = () => {
       const t = (performance.now() - startAt.current) / 1000;
-      const r = runResult(placedRef.current.length, total, t);
+      const r = runResult(placedRef.current.length, total, t, timed);
       if (r === 'lost') return finish('lost', t);
       setElapsed(t);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [phase, total, finish, chat]);
+  }, [phase, total, finish, chat, timed]);
 
   const onTalk = useCallback(
     (who: SpeakerId) => {
       if (chat) return;
       if (phase === 'running') pausedAt.current = performance.now();
-      setChat({ ...nextChat(who), key: performance.now() });
+      setChat({ ...nextChat(who, timed), key: performance.now() });
     },
-    [chat, phase],
+    [chat, phase, timed],
   );
 
   const endTalk = useCallback(() => {
@@ -110,9 +113,9 @@ export function RoomScreen(p: Props) {
       placedRef.current = next;
       setPlaced(next);
       const t = (performance.now() - startAt.current) / 1000;
-      if (runResult(next.length, total, t) === 'won') finish('won', t);
+      if (runResult(next.length, total, t, timed) === 'won') finish('won', t);
     },
-    [total, finish],
+    [total, finish, timed],
   );
 
   const left = Math.max(0, ROOM_SECONDS - elapsed);
@@ -120,7 +123,7 @@ export function RoomScreen(p: Props) {
   const prompt = roomPrompt(p.progress, p.room);
   // The whole-house dance has its own screen; every other tidy room gets a puppy party here.
   const showParty = party && phase === 'won' && prompt.kind === 'roomDone';
-  const hurry = phase === 'running' && left <= 10;
+  const hurry = timed && phase === 'running' && left <= 10;
 
   return (
     <div className="screen room-screen">
@@ -137,17 +140,30 @@ export function RoomScreen(p: Props) {
         </div>
       </header>
 
-      <div className={`timer ${hurry ? 'hurry' : ''} ${phase}`} role="timer" aria-label={`${shownSeconds} seconds left`}>
-        <span className="timer-secs" aria-hidden>
-          {formatClock(shownSeconds)}
-        </span>
-        <span className="timer-bar" aria-hidden>
-          <i style={{ transform: `scaleX(${left / ROOM_SECONDS})` }} />
-        </span>
-        <span className={`count ${placed.length >= total ? 'complete' : ''}`}>
-          {placed.length}/{total}
-        </span>
-      </div>
+      {timed ? (
+        <div className={`timer ${hurry ? 'hurry' : ''} ${phase}`} role="timer" aria-label={`${shownSeconds} seconds left`}>
+          <span className="timer-secs" aria-hidden>
+            {formatClock(shownSeconds)}
+          </span>
+          <span className="timer-bar" aria-hidden>
+            <i style={{ transform: `scaleX(${left / ROOM_SECONDS})` }} />
+          </span>
+          <span className={`count ${placed.length >= total ? 'complete' : ''}`}>
+            {placed.length}/{total}
+          </span>
+        </div>
+      ) : (
+        // No clock for young players: the bar fills as things go back instead.
+        <div className={`timer untimed ${phase}`}>
+          <span className="timer-secs no-rush">No rush!</span>
+          <span className="timer-bar" aria-hidden>
+            <i style={{ transform: `scaleX(${placed.length / total})` }} />
+          </span>
+          <span className={`count ${placed.length >= total ? 'complete' : ''}`} aria-label={`${placed.length} of ${total} put back`}>
+            {placed.length}/{total}
+          </span>
+        </div>
+      )}
 
       <div className="stage-wrap">
         <RoomStage
@@ -171,7 +187,7 @@ export function RoomScreen(p: Props) {
               <p className="overlay-title">
                 Put {total} things back
                 <br />
-                in {describeLimit()}
+                {timed ? <>in {describeLimit()}</> : <>at your own pace</>}
               </p>
               <button className="btn big primary" onClick={start} autoFocus>
                 Start
@@ -204,6 +220,7 @@ export function RoomScreen(p: Props) {
           seconds={finishTime ?? 0}
           stars={p.progress.stars[level][p.room] ?? 1}
           progress={p.progress}
+          timed={timed}
           onNext={(r) => p.onRoom(r)}
           onRewards={prompt.reward ? p.onRewards : undefined}
           onStay={() => setParty(false)}
@@ -221,7 +238,7 @@ export function RoomScreen(p: Props) {
         {phase === 'won' && prompt.kind !== 'none' && (
           <div className="sheet" role="group" aria-label="Next">
             <p className="sheet-title">
-              {finishTime !== null ? `Tidy in ${formatClock(finishTime)}!` : `${def.name} is tidy`}
+              {finishTime !== null && timed ? `Tidy in ${formatClock(finishTime)}!` : `${def.name} is tidy`}
             </p>
             {prompt.kind === 'roomDone' && (
               <>
@@ -259,8 +276,9 @@ export function RoomScreen(p: Props) {
 }
 
 /** The puppies dance for every tidy room: stars for speed, how many rooms are left, and what that unlocks. */
-function RoomParty({ room, seconds, stars, progress, onNext, onRewards, onStay }: {
+function RoomParty({ room, seconds, stars, progress, timed, onNext, onRewards, onStay }: {
   room: RoomId;
+  timed: boolean;
   seconds: number;
   stars: Stars;
   progress: Progress;
@@ -299,8 +317,14 @@ function RoomParty({ room, seconds, stars, progress, onNext, onRewards, onStay }
           ))}
         </div>
         <p className="party-time">
-          Tidy in {formatClock(seconds)}
-          {earned < 3 && <span className="party-tip"> · faster for more stars</span>}
+          {timed ? (
+            <>
+              Tidy in {formatClock(seconds)}
+              {earned < 3 && <span className="party-tip"> · faster for more stars</span>}
+            </>
+          ) : (
+            'Wonderful tidying!'
+          )}
         </p>
         <ol className="party-rooms" aria-label="Rooms">
           {ROOM_ORDER.map((r) => (

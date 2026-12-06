@@ -1,5 +1,5 @@
-import { useEffect, useMemo } from 'react';
-import { HEROES, type Hero } from '../game/hero';
+import { useEffect, useMemo, useState } from 'react';
+import { HEROES, MAX_AGE, MIN_AGE, isTimed, parseAge, type Hero } from '../game/hero';
 import { heroThumbs } from '../three/thumbs';
 import { LEVELS, LEVEL_ITEMS, ROOMS, ROOM_ORDER, describeLimit, type Level, type RoomId } from '../game/rooms';
 import { isLevelDone, isLevelOpen, isRewardPlayable, isRoomDone, levelStars, nextGoal, type Progress, type RewardId } from '../game/progress';
@@ -36,8 +36,22 @@ export function Home({ started, onStart, onRestart }: { started: boolean; onStar
 /* ---------- Choose your hero ---------- */
 
 /** Before the day starts: play as a boy or a girl. */
-export function ChooseHero({ current, onPick, onBack }: { current: Hero | null; onPick: (h: Hero) => void; onBack: () => void }) {
+export function ChooseHero({ current, age: savedAge, onPick, onBack }: {
+  current: Hero | null;
+  age: number | null;
+  onPick: (h: Hero, age: number) => void;
+  onBack: () => void;
+}) {
   const pics = useMemo(() => heroThumbs(), []);
+  const [hero, setHero] = useState<Hero | null>(current);
+  const [ageText, setAgeText] = useState(savedAge ? String(savedAge) : '');
+  const age = parseAge(ageText);
+  const typed = ageText.trim() !== '';
+  const step = (d: number) => {
+    const n = age ?? (d > 0 ? MIN_AGE - 1 : MAX_AGE + 1);
+    setAgeText(String(Math.min(MAX_AGE, Math.max(MIN_AGE, n + d))));
+  };
+  const ready = hero !== null && age !== null;
   return (
     <div className="screen choose-hero">
       <header className="bar">
@@ -54,25 +68,68 @@ export function ChooseHero({ current, onPick, onBack }: { current: Hero | null; 
           <button
             key={h.id}
             role="radio"
-            aria-checked={current === h.id}
-            className={`hero-card ${current === h.id ? 'on' : ''}`}
-            onClick={() => onPick(h.id)}
-            autoFocus={current ? current === h.id : h.id === 'boy'}
+            aria-checked={hero === h.id}
+            className={`hero-card ${hero === h.id ? 'on' : ''}`}
+            onClick={() => setHero(h.id)}
+            autoFocus={hero ? hero === h.id : h.id === 'boy'}
           >
             {pics.get(h.id) ? <img src={pics.get(h.id)} alt="" draggable={false} /> : <span className="hero-ph" aria-hidden />}
             <span className="hero-label">{h.label}</span>
           </button>
         ))}
       </div>
-      <p className="hero-tip">They’ll walk over and carry things home while you tidy.</p>
+      <form
+        className="hero-age"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready) onPick(hero, age);
+        }}
+      >
+        <label className="age-row">
+          <span className="age-label">How old are you?</span>
+          <span className="age-stepper">
+            <button type="button" className="btn small secondary" onClick={() => step(-1)} aria-label="Younger" disabled={age === MIN_AGE}>
+              −
+            </button>
+            <input
+              className="age-input"
+              type="text"
+              inputMode="numeric"
+              maxLength={3}
+              value={ageText}
+              placeholder="?"
+              aria-invalid={typed && age === null}
+              aria-describedby="age-help"
+              onChange={(e) => setAgeText(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
+            />
+            <button type="button" className="btn small secondary" onClick={() => step(1)} aria-label="Older" disabled={age === MAX_AGE}>
+              +
+            </button>
+          </span>
+        </label>
+        <p id="age-help" className={`age-help ${typed && age === null ? 'bad' : ''}`} aria-live="polite">
+          {typed && age === null
+            ? `Pick an age from ${MIN_AGE} to ${MAX_AGE}.`
+            : age === null
+              ? `Ages ${MIN_AGE} to ${MAX_AGE}.`
+              : isTimed(age)
+                ? `Each room has ${describeLimit()} on the clock. Ready, set, tidy!`
+                : 'No clock for you: take all the time you like!'}
+        </p>
+        <button className="btn big primary" type="submit" disabled={!ready}>
+          {hero === null ? 'Choose a character' : age === null ? 'Choose your age' : 'Let’s tidy!'}
+        </button>
+      </form>
     </div>
   );
 }
 
 /* ---------- House ---------- */
 
-export function House({ progress, onLevel, onRoom, onHome, onRewards }: {
+export function House({ progress, timed, onLevel, onRoom, onHome, onRewards }: {
   progress: Progress;
+  /** Whether rooms run against the clock (age 6 and up). */
+  timed: boolean;
   onLevel: (l: Level) => void;
   onRoom: (r: RoomId) => void;
   onHome: () => void;
@@ -122,7 +179,7 @@ export function House({ progress, onLevel, onRoom, onHome, onRewards }: {
         })}
       </div>
       <p className="house-hint">
-        Tidy each room in {describeLimit()}.{nextGoal(progress) && ` ${nextGoal(progress)}.`}
+        {timed ? `Tidy each room in ${describeLimit()}.` : 'Tidy each room at your own pace.'}{nextGoal(progress) && ` ${nextGoal(progress)}.`}
       </p>
 
       <div className="house-grid">

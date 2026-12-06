@@ -108,10 +108,10 @@ export function roomPrompt(p: Progress, room: RoomId): RoomPrompt {
 
 export type RunResult = 'running' | 'won' | 'lost';
 
-/** One timed go at a room: won once every thing is back, lost when the clock reaches zero first. */
-export function runResult(placed: number, total: number, elapsedSec: number): RunResult {
+/** One go at a room: won once every thing is back; when timed, lost if the clock reaches zero first. */
+export function runResult(placed: number, total: number, elapsedSec: number, timed = true): RunResult {
   if (placed >= total) return 'won';
-  return elapsedSec >= ROOM_SECONDS ? 'lost' : 'running';
+  return timed && elapsedSec >= ROOM_SECONDS ? 'lost' : 'running';
 }
 
 export function setLevel(p: Progress, level: Level): Progress {

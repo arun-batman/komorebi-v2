@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { HALF_D, HALF_W, ROOM_H, type RoomId } from '../game/rooms';
 import { at, canvasTexture, capsule, cyl, group, markShared, mat, plane, rbox, sph, torus } from './kit';
 import type { SpeakerId } from '../game/talk';
-import { cook, sittingCat, sittingDog, sleepingCat, sweeper, teaAndPaper, type Actor } from './npcs';
+import { chopper, cook, sittingCat, sittingDog, sleepingBaby, sleepingCat, sweeper, teaAndPaper, type Actor } from './npcs';
 
 import type { BedroomTheme } from '../game/decor';
 export type { BedroomTheme };
@@ -487,6 +487,7 @@ function buildBedroom(b: RoomBuild, theme: BedroomTheme, view: RoomView) {
   b.root.add(at(photoFrame('#ffb3c7'), 3.75, 1.66, -0.12, -Math.PI / 2));
 
   andon(b, -3.45, 0.6);
+  crib(b, -3.42, 1.95);
   // Stickers and lights go on a wall the camera can see: the far one in the side view.
   const deco = view === 'side' ? (-SIDE_CAMERA.bedroom as -1 | 1) : -1;
   stickers(b, deco);
@@ -534,6 +535,40 @@ function buildBedroom(b: RoomBuild, theme: BedroomTheme, view: RoomView) {
     mobile.position.set(-2.3, 2.75, -1.6);
     b.root.add(mobile);
   }
+}
+
+/** A wooden crib along the left wall, the baby asleep inside, a little mobile turning above. */
+function crib(b: RoomBuild, x: number, z: number) {
+  const w = 0.72;
+  const d = 1.2;
+  const g = new THREE.Group();
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(at(rbox(0.06, 0.98, 0.06, WOOD_LIGHT, 0.02), (sx * w) / 2, 0, (sz * d) / 2));
+  g.add(at(rbox(w - 0.04, 0.12, d - 0.04, '#fffaf2', 0.05), 0, 0.3, 0));
+  g.add(at(rbox(w, 0.04, d, WOOD_LIGHT, 0.015), 0, 0.26, 0));
+  for (const sx of [-1, 1]) {
+    g.add(at(rbox(0.05, 0.05, d, WOOD_LIGHT, 0.02), (sx * w) / 2, 0.9, 0));
+    for (let i = 1; i < 9; i++) g.add(at(cyl(0.012, 0.012, 0.58, '#fff3e3'), (sx * w) / 2, 0.32, -d / 2 + (i * d) / 9));
+  }
+  for (const sz of [-1, 1]) {
+    g.add(at(rbox(w, 0.05, 0.05, WOOD_LIGHT, 0.02), 0, 0.9, (sz * d) / 2));
+    for (let i = 1; i < 5; i++) g.add(at(cyl(0.012, 0.012, 0.58, '#fff3e3'), -w / 2 + (i * w) / 5, 0.32, (sz * d) / 2));
+  }
+  // Mobile on an arm from the back post: stars and a moon turning slowly over the pillow.
+  g.add(at(cyl(0.015, 0.015, 0.6, WOOD_LIGHT), -w / 2, 0.98, -d / 2 + 0.05));
+  g.add(at(cyl(0.012, 0.012, 0.36, WOOD_LIGHT), -w / 2 + 0.18, 1.58, -d / 2 + 0.05).rotateZ(-Math.PI / 2));
+  const mobile = new THREE.Group();
+  mobile.position.set(0, 1.58, -d / 2 + 0.05);
+  const hang = ['#ffd35c', '#ff8ab8', '#7fd8ff', '#9be27f'];
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    mobile.add(at(cyl(0.003, 0.003, 0.2, INK), Math.cos(a) * 0.14, -0.1, Math.sin(a) * 0.14));
+    mobile.add(at(sph(0.04, hang[i], 1, 1, 0.5), Math.cos(a) * 0.14, -0.22, Math.sin(a) * 0.14));
+  }
+  g.add(mobile);
+  g.position.set(x, 0, z);
+  b.root.add(g);
+  b.actors.push((t) => (mobile.rotation.y = t * 0.4));
+  addActor(b, sleepingBaby(x, 0.36, z, 0), 'baby');
 }
 
 /* ---------- living room ---------- */
@@ -652,11 +687,14 @@ function buildKitchen(b: RoomBuild, view: RoomView) {
   rugRect(b, 1.7, -1.55, 1.1, 0.6, '#ffe3a8', '#f4a76b');
   b.root.add(at(cyl(0.15, 0.17, 0.09, '#7fc8a9'), 2.0, 0, -1.55), at(cyl(0.12, 0.12, 0.01, '#9fdcff'), 2.0, 0.08, -1.55));
 
-  // Dinner on the way: carrots on the chopping board, and the cat waiting by its mat.
-  b.root.add(at(rbox(0.46, 0.025, 0.28, '#e9c79f', 0.01), -2.62, 0.95, -2.4));
-  b.root.add(at(capsule(0.03, 0.16, '#ff8a3d'), -2.72, 1.005, -2.4).rotateZ(Math.PI / 2));
-  for (let i = 0; i < 4; i++) b.root.add(at(cyl(0.028, 0.028, 0.012, '#ff8a3d'), -2.52 + i * 0.045, 0.975, -2.33 - (i % 2) * 0.04));
+  // Dinner on the way: Mum whisking at the counter, Dad chopping carrots beside her, the cat by its mat.
+  const bx = -1.05;
+  b.root.add(at(rbox(0.42, 0.025, 0.28, '#e9c79f', 0.01), bx, 0.95, -2.4));
+  b.root.add(at(capsule(0.03, 0.16, '#ff8a3d'), bx - 0.1, 1.005, -2.4).rotateZ(Math.PI / 2));
+  for (let i = 0; i < 4; i++) b.root.add(at(cyl(0.028, 0.028, 0.012, '#ff8a3d'), bx + 0.08 + i * 0.045, 0.975, -2.33 - (i % 2) * 0.04));
+  b.root.add(at(sph(0.07, '#7cc576', 1, 0.8, 1), bx + 0.27, 1.0, -2.47));
   addActor(b, cook(-2.62, -1.78, Math.PI), 'mum');
+  addActor(b, chopper(bx, -1.76, Math.PI), 'dad');
   addActor(b, sittingCat(2.5, -1.35, -0.9), 'mochi');
 }
 

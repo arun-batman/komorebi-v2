@@ -4,7 +4,8 @@ import { at, canvasTexture, capsule, cyl, mat, rbox, sharedMat, sph, torus } fro
 /**
  * The family and their pets, busy with their own things while the player tidies up: someone
  * cooking in the kitchen, someone sweeping the entry, tea and the newspaper in the living room.
- * At most one person and one pet in a room, so it never feels crowded.
+ * Mum and Dad cook together in the kitchen; otherwise one person and one pet to a room, so it
+ * never feels crowded. The baby sleeps in a crib in the bedroom.
  * They are scenery: things can't be dropped on them and are carried over their heads.
  */
 
@@ -246,6 +247,13 @@ function knife() {
   return g;
 }
 
+function whisk() {
+  const g = new THREE.Group();
+  g.add(at(cyl(0.012, 0.012, 0.1, '#6b4b2a'), 0, -0.05, 0));
+  for (let i = 0; i < 3; i++) g.add(at(torus(0.035, 0.004, '#d9dfe6'), 0, -0.14, 0).rotateY((i * Math.PI) / 3).rotateZ(Math.PI / 2));
+  return g;
+}
+
 function broom() {
   const g = new THREE.Group();
   // Held near the top; the handle runs down to straw bristles on the floor.
@@ -259,11 +267,44 @@ function broom() {
 /* ---------- people ---------- */
 
 /** At the counter chopping carrots on a board. Stands on (x, z). */
+/** Mum at the counter: a mixing bowl in the crook of one arm, whisking with the other. */
 export function cook(x: number, z: number, yaw: number): { obj: THREE.Group; act: Actor } {
   const p = person({ top: '#ef7f6a', bottom: '#5c6f9e', hair: '#4a3328', apron: '#fff7ec', long: true, shoes: '#e2553f' });
   p.root.position.set(x, 0, z);
   p.root.rotation.y = yaw;
-  p.torso.rotation.x = 0.12;
+  p.torso.rotation.x = 0.08;
+  // The bowl rests on the left forearm, held against the tummy.
+  p.armL.upper.rotation.set(-0.35, 0, 0.2);
+  p.armL.lower.rotation.x = -1.35;
+  const bowl = new THREE.Group();
+  bowl.add(at(sph(0.13, '#7fc8e6', 1, 0.55, 1), 0, 0, 0), at(cyl(0.115, 0.115, 0.01, '#fff3d1'), 0, 0.045, 0));
+  bowl.position.set(-0.08, 0.62, 0.3);
+  p.root.add(bowl);
+  p.armR.upper.rotation.set(-0.55, 0, -0.25);
+  p.armR.lower.rotation.x = -1.2;
+  const w = whisk();
+  w.rotation.x = 1.9;
+  p.armR.end.add(w);
+  const act: Actor = (t) => {
+    // Little circles round the bowl.
+    p.armR.upper.rotation.x = -0.55 + Math.sin(t * 8) * 0.12;
+    p.armR.upper.rotation.z = -0.25 + Math.cos(t * 8) * 0.12;
+    const look = pulse(t % 9, 5.5, 8);
+    p.head.rotation.y = look * 0.7;
+    p.head.rotation.x = 0.3 * (1 - look);
+    p.torso.rotation.z = Math.sin(t * 1.6) * 0.03;
+    blink(p, t, 0.7);
+  };
+  return { obj: p.root, act };
+}
+
+/** Dad at the chopping board beside her, slicing carrots for dinner. */
+export function chopper(x: number, z: number, yaw: number): { obj: THREE.Group; act: Actor } {
+  const p = person({ top: '#6aa86b', bottom: '#4a4f63', hair: '#2f241e', apron: '#5f8fd6', glasses: true, shoes: '#5b4a44' });
+  p.root.position.set(x, 0, z);
+  p.root.rotation.y = yaw;
+  p.root.scale.setScalar(1.05);
+  p.torso.rotation.x = 0.14;
   // Left hand steadies the carrot on the board; right hand chops.
   p.armL.upper.rotation.set(-0.75, 0, 0.25);
   p.armL.lower.rotation.x = -0.9;
@@ -276,14 +317,66 @@ export function cook(x: number, z: number, yaw: number): { obj: THREE.Group; act
     const chop = Math.max(0, Math.sin(t * 9));
     p.armR.lower.rotation.x = -1.0 - chop * 0.45;
     p.armR.upper.rotation.x = -0.6 - chop * 0.12;
-    // Every so often they glance over a shoulder into the room.
-    const look = pulse(t % 9, 5.5, 8);
-    p.head.rotation.y = look * 0.7;
+    // Every so often he glances over a shoulder into the room, on his own beat.
+    const look = pulse((t + 4) % 11, 6.5, 9);
+    p.head.rotation.y = -look * 0.7;
     p.head.rotation.x = 0.25 * (1 - look);
-    p.torso.rotation.z = Math.sin(t * 1.6) * 0.03;
-    blink(p, t, 0.7);
+    p.torso.rotation.z = Math.sin(t * 1.3) * 0.025;
+    blink(p, t, 2.9);
   };
   return { obj: p.root, act };
+}
+
+let zzzTex: THREE.CanvasTexture | null = null;
+
+/** The baby of the family, asleep on their back in the crib: chest rising and falling, Zzz drifting up. */
+export function sleepingBaby(x: number, y: number, z: number, yaw: number): { obj: THREE.Group; act: Actor } {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = yaw;
+  // Head towards -z on a little pillow; the blanket covers the rest.
+  g.add(at(rbox(0.34, 0.05, 0.2, '#ffffff', 0.025), 0, 0, -0.38));
+  const head = new THREE.Group();
+  head.position.set(0, 0.11, -0.36);
+  head.add(at(sph(0.1, SKIN), 0, 0, 0));
+  head.add(at(sph(0.1, '#6b4a34', 1.02, 0.55, 1.02), 0, 0.01, -0.025).rotateX(-0.9));
+  head.add(at(sph(0.025, '#6b4a34'), 0, 0.06, 0.07));
+  // Eyes shut: two short lines, pink cheeks and a dummy.
+  for (const sx of [-0.035, 0.035]) head.add(at(sph(0.014, INK, 1.4, 0.3, 0.6), sx, 0.085, 0.02).rotateX(-1.4));
+  for (const sx of [-0.06, 0.06]) head.add(at(sph(0.02, BLUSH, 1.2, 0.5, 1), sx, 0.075, 0.05).rotateX(-1.4));
+  head.add(at(cyl(0.022, 0.022, 0.01, '#7fd8ff'), 0, 0.1, 0.045));
+  g.add(head);
+  const body = at(sph(0.15, '#ffe08a', 1, 0.4, 1.7), 0, 0.06, -0.05);
+  const blanket = at(rbox(0.44, 0.03, 0.42, '#b8e3ff', 0.015), 0, 0.075, 0.08);
+  g.add(body, blanket);
+  zzzTex ??= canvasTexture(64, (ctx, s) => {
+    ctx.clearRect(0, 0, s, s);
+    ctx.fillStyle = '#7d8fd8';
+    ctx.font = `bold ${s * 0.8}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('z', s / 2, s / 2);
+  });
+  const zs = Array.from({ length: 3 }, (_, i) => {
+    const m = new THREE.SpriteMaterial({ map: zzzTex, transparent: true, depthWrite: false });
+    const z = ghost(new THREE.Sprite(m));
+    z.userData.phase = i / 3;
+    g.add(z);
+    return z;
+  });
+  const act: Actor = (t) => {
+    const br = Math.sin(t * 2.2);
+    body.scale.set(1 + br * 0.03, 0.4 + br * 0.06, 1.7);
+    blanket.position.y = 0.075 + br * 0.008;
+    head.rotation.z = Math.sin(t * 0.4) * 0.08;
+    for (const zz of zs) {
+      const ph = (t * 0.35 + (zz.userData.phase as number)) % 1;
+      zz.position.set(0.05 + Math.sin(ph * 6) * 0.06, 0.25 + ph * 0.5, -0.36);
+      zz.scale.setScalar(0.08 + ph * 0.1);
+      (zz.material as THREE.SpriteMaterial).opacity = ph < 0.15 ? ph / 0.15 : 1 - (ph - 0.15) / 0.85;
+    }
+  };
+  return { obj: g, act };
 }
 
 /** Sweeping the genkan with a straw broom, swaying side to side, little dust puffs rising. */
