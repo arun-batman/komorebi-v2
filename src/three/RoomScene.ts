@@ -3,6 +3,7 @@ import { HALF_D, HALF_W, ROOMS, messLayout, type ItemDef, type RoomId } from '..
 import { SIDE_CAMERA, buildRoom, type BedroomTheme, type RoomBuild, type RoomView } from './furniture';
 import { makeItem } from './items';
 import { isShared } from './kit';
+import { heightUnder, makeHeightField, type HeightField } from './heightField';
 
 export interface RoomSceneOpts {
   room: RoomId;
@@ -30,6 +31,10 @@ interface ItemRt {
   tRx: number;
   tRz: number;
   tScale: number;
+  /** Half the item's width on the floor: how far its footprint reaches. */
+  radius: number;
+  /** Held over its own ring: free to settle onto (or into) its shelf. */
+  snapped: boolean;
 }
 
 interface Spark {
@@ -46,6 +51,10 @@ const SIDE_VIEW_BELOW = 0.9;
 const viewFor = (aspect: number): RoomView => (aspect < SIDE_VIEW_BELOW ? 'side' : 'front');
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Furniture taller than this (top cupboards, hanging lights) is overhead: things pass under it. */
+const OVERHEAD = 2.05;
+/** Gap kept between a carried thing and the surface under it. */
+const CARRY_GAP = 0.14;
 
 function disposeTree(root: THREE.Object3D) {
   root.traverse((o) => {
@@ -66,6 +75,7 @@ export class RoomScene {
   readonly camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
   private scene = new THREE.Scene();
   private build: RoomBuild;
+  private heights!: HeightField;
   private roomId: RoomId;
   private theme?: BedroomTheme;
   private view: RoomView;
@@ -73,7 +83,6 @@ export class RoomScene {
   private rings = new Map<string, THREE.Group>();
   private sparks: Spark[] = [];
   private raycaster = new THREE.Raycaster();
-  private floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private hemi = new THREE.HemisphereLight('#fff6e6', '#d9b98f', 1.5);
   private ambient = new THREE.AmbientLight('#ffffff', 0.35);
   private key = new THREE.DirectionalLight('#fff3dd', 2.3);
@@ -136,6 +145,7 @@ export class RoomScene {
     this.view = viewFor(r0.width / Math.max(1, r0.height));
     this.build = buildRoom(opts.room, opts.theme, this.view);
     this.scene.add(this.build.root);
+    this.measureFurniture();
     this.addItems(opts.room, opts.items ?? ROOMS[opts.room].items, opts.placed);
     this.applyLight();
 
@@ -195,6 +205,8 @@ export class RoomScene {
         tRx: 0,
         tRz: 0,
         tScale: 1,
+        radius: Math.max(0.1, Math.max(size.x, size.z) / 2),
+        snapped: false,
       };
       this.items.set(def.id, rt);
       this.scene.add(outer);
@@ -234,6 +246,7 @@ export class RoomScene {
 
   private toFloor(rt: ItemRt, snap = false) {
     rt.state = 'floor';
+    rt.snapped = false;
     rt.tPos.copy(rt.floor.pos);
     rt.tYaw = rt.floor.yaw;
     rt.tRx = rt.floor.rx;
@@ -245,6 +258,7 @@ export class RoomScene {
 
   private toPlaced(rt: ItemRt, snap = false) {
     rt.state = 'placed';
+    rt.snapped = false;
     const [x, y, z] = rt.def.slot;
     rt.tPos.set(x, y, z);
     rt.tYaw = rt.def.rotY ?? 0;
@@ -396,6 +410,29 @@ export class RoomScene {
     fits(d);
   }
 
+  /** Maps the furniture tops once per build by looking straight down from just under the overhead things. */
+  private measureFurniture() {
+    this.build.root.updateMatrixWorld(true);
+    const solids: THREE.Object3D[] = [];
+    this.build.root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && !o.userData.wallSide) solids.push(o);
+    });
+    const ray = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, -1, 0);
+    const from = new THREE.Vector3();
+    ray.far = OVERHEAD + 0.5;
+    this.heights = makeHeightField(-HALF_W, -HALF_D, HALF_W, HALF_D, 0.1, (x, z) => {
+      ray.set(from.set(x, OVERHEAD, z), down);
+      const hit = ray.intersectObjects(solids, false)[0];
+      return hit ? hit.point.y : 0;
+    });
+  }
+
+  /** Height a thing must be carried at to clear whatever is under its footprint. */
+  private carryHeight(rt: ItemRt, x: number, z: number) {
+    return heightUnder(this.heights, x, z, rt.radius * 1.12) + CARRY_GAP;
+  }
+
   /** Rebuilds the furniture for the other camera (a phone turned on its side) and turns wall rings to face it. */
   private setView(view: RoomView) {
     this.view = view;
@@ -403,6 +440,7 @@ export class RoomScene {
     disposeTree(this.build.root);
     this.build = buildRoom(this.roomId, this.theme, view);
     this.scene.add(this.build.root);
+    this.measureFurniture();
     for (const [id, ring] of this.rings) this.orientRing(ring, this.items.get(id)!.def);
     this.applyLight();
   }
@@ -515,15 +553,27 @@ export class RoomScene {
   private dragTo(id: string, x: number, y: number) {
     const rt = this.items.get(id);
     if (!rt) return;
-    if (this.nearSlot(id, x, y)) {
+    rt.snapped = this.nearSlot(id, x, y);
+    if (rt.snapped) {
       const [sx, sy, sz] = rt.def.slot;
       rt.tPos.set(sx, sy + 0.12, sz);
       return;
     }
+    // Carry it at the height of whatever is under it, so it goes over the bed, never through it.
+    // The finger points at the thing itself, so find where the pointer ray meets that height.
+    const ray = this.rayFrom(x, y).ray;
     const hit = new THREE.Vector3();
-    if (this.rayFrom(x, y).ray.intersectPlane(this.floorPlane, hit)) {
-      rt.tPos.set(THREE.MathUtils.clamp(hit.x, -HALF_W + 0.4, HALF_W - 0.4), 0.45, THREE.MathUtils.clamp(hit.z, -HALF_D + 0.4, HALF_D - 0.2));
+    let h = this.carryHeight(rt, rt.tPos.x, rt.tPos.z);
+    for (let i = 0; i < 3; i++) {
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -h);
+      if (!ray.intersectPlane(plane, hit)) return;
+      hit.x = THREE.MathUtils.clamp(hit.x, -HALF_W + 0.4, HALF_W - 0.4);
+      hit.z = THREE.MathUtils.clamp(hit.z, -HALF_D + 0.4, HALF_D - 0.2);
+      const next = this.carryHeight(rt, hit.x, hit.z);
+      if (Math.abs(next - h) < 0.01) break;
+      h = next;
     }
+    rt.tPos.set(hit.x, h, hit.z);
   }
 
   private release(id: string) {
@@ -594,7 +644,9 @@ export class RoomScene {
     const k = 1 - Math.exp(-dt * 14);
     for (const rt of this.items.values()) {
       const o = rt.outer;
+      const was = o.position.clone();
       o.position.lerp(rt.tPos, k);
+      this.keepAbove(rt, was);
       const dy = ((((rt.tYaw - o.rotation.y + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
       o.rotation.y += dy * k;
       rt.inner.rotation.x += (rt.tRx - rt.inner.rotation.x) * k;
@@ -630,6 +682,25 @@ export class RoomScene {
     this.render();
     this.raf = requestAnimationFrame(this.loop);
   };
+
+  /**
+   * A thing on its way somewhere (under the finger, back to the floor, onto its ring) never
+   * sinks into furniture: if its next step would, it lifts over first.
+   */
+  private keepAbove(rt: ItemRt, was: THREE.Vector3) {
+    const o = rt.outer.position;
+    const travel = Math.hypot(rt.tPos.x - o.x, rt.tPos.z - o.z);
+    if (travel < 0.03) return;
+    let clear = this.carryHeight(rt, o.x, o.z) - CARRY_GAP * 0.5;
+    // Heading for its own ring: it may go no higher than the ring needs, so it can still slide
+    // in under a shelf above it, but it comes over the edge of the chest, not through the side.
+    if (rt.state === 'placed' || rt.snapped) clear = Math.min(clear, rt.def.slot[1]);
+    if (o.y < clear) {
+      // Rise in place rather than cutting through the side.
+      if (was.y < clear - 0.02) o.set(was.x, Math.min(clear, was.y + 0.25), was.z);
+      else o.y = clear;
+    }
+  }
 
   private updateTag(focus: string | null) {
     const rt = focus ? this.items.get(focus) : undefined;
