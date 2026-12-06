@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { ITEMS_PER_ROOM, ROOM_ORDER, type RoomId } from '../game/rooms';
-import { isHouseDone, isRewardPlayable, type Progress, type RewardId } from '../game/progress';
-import { DressArt, HouseArt, KoroArt, PuppyArt, TatsuArt, type HouseProgress } from '../ui/art';
+import { LEVELS, LEVEL_ITEMS, ROOMS, ROOM_ORDER, ROOM_SECONDS, type Level, type RoomId } from '../game/rooms';
+import { isLevelDone, isLevelOpen, isRewardPlayable, isRoomDone, type Progress, type RewardId } from '../game/progress';
+import { DressArt, HouseArt, KoroArt, PuppyArt, RoomArt, TatsuArt } from '../ui/art';
 import type { BedroomTheme } from '../three/furniture';
 import { RoomStage } from './RoomStage';
 import { LightButton } from '../ui/LightButton';
@@ -36,27 +36,73 @@ export function Home({ started, onStart, onRestart }: { started: boolean; onStar
 
 /* ---------- House ---------- */
 
-export function House({ progress, onRoom, onHome, onRewards }: { progress: Progress; onRoom: (r: RoomId) => void; onHome: () => void; onRewards?: () => void }) {
-  const rooms = Object.fromEntries(
-    ROOM_ORDER.map((r) => [r, { done: progress.placed[r].length, total: ITEMS_PER_ROOM }]),
-  ) as Record<RoomId, HouseProgress>;
+export function House({ progress, onLevel, onRoom, onHome, onRewards }: {
+  progress: Progress;
+  onLevel: (l: Level) => void;
+  onRoom: (r: RoomId) => void;
+  onHome: () => void;
+  onRewards?: () => void;
+}) {
+  const level = progress.level;
   return (
     <div className="screen house">
       <header className="bar">
-        <button className="btn ghost" onClick={onHome}>
-          <span aria-hidden>←</span> Home
+        <button className="btn ghost" onClick={onHome} aria-label="Back to home">
+          <span aria-hidden>←</span> <span className="back-label">Home</span>
         </button>
-        <h1 className="bar-title">House</h1>
+        <h1 className="bar-title">
+          <span className="title-text">House</span>
+        </h1>
         <div className="bar-actions">
           {onRewards && (
             <button className="btn small primary" onClick={onRewards}>
-              Choose reward
+              Rewards
             </button>
           )}
         </div>
       </header>
-      <div className="house-wrap">
-        <HouseArt className="house-art" rooms={rooms} onRoom={onRoom} />
+
+      <div className="levels" role="radiogroup" aria-label="Level">
+        {LEVELS.map((l) => {
+          const open = isLevelOpen(progress, l);
+          const done = isLevelDone(progress, l);
+          return (
+            <button
+              key={l}
+              role="radio"
+              aria-checked={l === level}
+              disabled={!open}
+              className={`level ${l === level ? 'on' : ''} ${open ? '' : 'locked'}`}
+              onClick={() => onLevel(l)}
+            >
+              <span className="level-name">
+                Level {l}
+                {done && <span className="tick" aria-label="done"> ✓</span>}
+              </span>
+              <span className="level-sub">{open ? `${LEVEL_ITEMS[l]} things a room` : 'Locked'}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="house-hint">
+        Tidy each room in {ROOM_SECONDS} seconds.
+        {level < 3 && !isLevelOpen(progress, (level + 1) as Level) && ` Clean the whole house to open Level ${level + 1}.`}
+      </p>
+
+      <div className="house-grid">
+        <div className="roof" aria-hidden />
+        {ROOM_ORDER.map((r) => {
+          const done = isRoomDone(progress, r);
+          return (
+            <button key={r} className={`room-tile ${done ? 'done' : ''}`} onClick={() => onRoom(r)} aria-label={`${ROOMS[r].name}${done ? ', tidy' : ''}`}>
+              <RoomArt id={r} className="room-tile-art" />
+              <span className="room-tile-label">
+                <span className="room-tile-name">{ROOMS[r].name}</span>
+                <span className="room-tile-state">{done ? 'Tidy ✓' : `${LEVEL_ITEMS[level]} things`}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -102,7 +148,7 @@ function RewardArt({ id }: { id: RewardId }) {
 }
 
 export function Rewards({ progress, onPick, onBack, backLabel }: { progress: Progress; onPick: (r: RewardId) => void; onBack: () => void; backLabel: string }) {
-  const full = isHouseDone(progress);
+  const full = progress.best > 0;
   const card = (r: (typeof REWARDS)[number]) => {
     const open = isRewardPlayable(progress, r.id);
     return (
@@ -122,10 +168,12 @@ export function Rewards({ progress, onPick, onBack, backLabel }: { progress: Pro
   return (
     <div className="screen rewards">
       <header className="bar">
-        <button className="btn ghost" onClick={onBack}>
-          <span aria-hidden>←</span> {backLabel}
+        <button className="btn ghost" onClick={onBack} aria-label={backLabel}>
+          <span aria-hidden>←</span> <span className="back-label">{backLabel}</span>
         </button>
-        <h1 className="bar-title">Choose your reward</h1>
+        <h1 className="bar-title">
+          <span className="title-text">Choose your reward</span>
+        </h1>
         <div className="bar-actions" />
       </header>
       {full ? (
@@ -151,27 +199,29 @@ const THEMES: { id: BedroomTheme; label: string }[] = [
   { id: 'classic', label: 'Classic' },
 ];
 
-export function Dress({ progress, theme, onTheme, lightsOn, onToggleLights, onPlace, onBack }: {
-  progress: Progress;
+const TIDY_BEDROOM = ROOMS.bedroom.items.map((i) => i.id);
+
+export function Dress({ theme, onTheme, lightsOn, onToggleLights, onBack }: {
   theme: BedroomTheme;
   onTheme: (t: BedroomTheme) => void;
   lightsOn: boolean;
   onToggleLights: () => void;
-  onPlace: (id: string) => void;
   onBack: () => void;
 }) {
   return (
     <div className="screen room-screen dress">
       <header className="bar">
-        <button className="btn ghost" onClick={onBack}>
-          <span aria-hidden>←</span> Rewards
+        <button className="btn ghost" onClick={onBack} aria-label="Back to rewards">
+          <span aria-hidden>←</span> <span className="back-label">Rewards</span>
         </button>
-        <h1 className="bar-title">Dress the bedroom</h1>
+        <h1 className="bar-title">
+          <span className="title-text">Dress the bedroom</span>
+        </h1>
         <div className="bar-actions">
           <LightButton on={lightsOn} onToggle={onToggleLights} />
         </div>
       </header>
-      <RoomStage room="bedroom" theme={theme} placed={progress.placed.bedroom} lightsOn={lightsOn} onPlace={onPlace} />
+      <RoomStage room="bedroom" theme={theme} placed={TIDY_BEDROOM} lightsOn={lightsOn} enabled={false} onPlace={() => {}} />
       <div className="prompt themes" role="radiogroup" aria-label="Bedroom style">
         {THEMES.map((t) => (
           <button key={t.id} role="radio" aria-checked={theme === t.id} className={`btn big ${theme === t.id ? 'primary' : 'secondary'}`} onClick={() => onTheme(t.id)}>

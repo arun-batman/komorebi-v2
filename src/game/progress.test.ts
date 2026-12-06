@@ -1,77 +1,111 @@
 import { describe, expect, it } from 'vitest';
 import {
   REWARD_AT,
+  clearRoom,
   emptyProgress,
+  hasStarted,
   isHouseDone,
+  isLevelOpen,
   isRewardPlayable,
   parseProgress,
-  placeItem,
   roomPrompt,
+  runResult,
+  setLevel,
   shouldCelebrate,
   totalPlaced,
   type Progress,
 } from './progress';
-import { ROOMS, ROOM_ORDER, TOTAL_ITEMS, type RoomId } from './rooms';
+import { LEVEL_ITEMS, ROOM_ORDER, ROOM_SECONDS, itemsFor, type RoomId } from './rooms';
 
-function fill(p: Progress, room: RoomId, count = 16): Progress {
-  return ROOMS[room].items.slice(0, count).reduce((acc, i) => placeItem(acc, room, i.id), p);
-}
+const clearAll = (p: Progress, rooms: RoomId[] = ROOM_ORDER) => rooms.reduce(clearRoom, p);
 
-describe('progress', () => {
-  it('counts unique, valid placements only', () => {
+describe('levels', () => {
+  it('uses 5, 7 then 10 things per room, never more than 10', () => {
+    expect(LEVEL_ITEMS).toEqual({ 1: 5, 2: 7, 3: 10 });
+    for (const r of ROOM_ORDER) {
+      expect(itemsFor(r, 1)).toHaveLength(5);
+      expect(itemsFor(r, 3)).toHaveLength(10);
+      // Each level adds to the one before it.
+      expect(itemsFor(r, 2).slice(0, 5)).toEqual(itemsFor(r, 1));
+    }
+  });
+
+  it('opens each level only after the house is tidied on the one before', () => {
     let p = emptyProgress();
-    p = placeItem(p, 'bedroom', 'pillow');
-    p = placeItem(p, 'bedroom', 'pillow');
-    p = placeItem(p, 'bedroom', 'not-an-item');
-    p = placeItem(p, 'bedroom', 'fridge-magnet');
-    expect(totalPlaced(p)).toBe(1);
+    expect(isLevelOpen(p, 2)).toBe(false);
+    expect(setLevel(p, 2).level).toBe(1);
+    p = clearAll(p);
+    expect(p.best).toBe(1);
+    expect(isLevelOpen(p, 2)).toBe(true);
+    expect(isLevelOpen(p, 3)).toBe(false);
+    p = setLevel(p, 2);
+    expect(p.level).toBe(2);
+    expect(isHouseDone(p)).toBe(false);
+    p = clearAll(p);
+    expect(p.best).toBe(2);
+    expect(roomPrompt(p, 'entry')).toEqual({ kind: 'houseDone', next: 3 });
   });
 
-  it('shows no prompt before the reward count', () => {
-    const p = fill(emptyProgress(), 'bedroom', REWARD_AT - 1);
-    expect(roomPrompt(p, 'bedroom')).toEqual({ kind: 'none' });
+  it('keeps each level’s tidy rooms apart', () => {
+    let p = clearAll(emptyProgress());
+    p = clearRoom(setLevel(p, 2), 'kitchen');
+    expect(p.cleared[2]).toEqual(['kitchen']);
+    expect(setLevel(p, 1).cleared[1]).toHaveLength(4);
   });
+});
 
-  it('offers Continue cleaning / Choose your reward at 10 house-wide', () => {
-    let p = fill(emptyProgress(), 'bedroom', 6);
-    p = fill(p, 'kitchen', 4);
-    expect(roomPrompt(p, 'kitchen')).toEqual({ kind: 'milestone' });
-    expect(roomPrompt(p, 'bedroom')).toEqual({ kind: 'milestone' });
+describe('timer', () => {
+  it('wins when everything is back in time, loses at zero', () => {
+    expect(ROOM_SECONDS).toBe(10);
+    expect(runResult(3, 5, 4)).toBe('running');
+    expect(runResult(5, 5, 9.9)).toBe('won');
+    expect(runResult(4, 5, 10)).toBe('lost');
+    // Putting the last thing back as the clock hits zero still counts.
+    expect(runResult(5, 5, 10)).toBe('won');
   });
+});
 
-  it('hides the two-button prompt after Continue cleaning', () => {
-    const p = { ...fill(emptyProgress(), 'living', 12), keepCleaning: true };
+describe('rewards', () => {
+  it('lists the other unfinished rooms when one is tidy', () => {
+    const p = clearRoom(emptyProgress(), 'bedroom');
+    expect(roomPrompt(p, 'bedroom')).toEqual({ kind: 'roomDone', rooms: ['living', 'kitchen', 'entry'], reward: false });
     expect(roomPrompt(p, 'living')).toEqual({ kind: 'none' });
   });
 
-  it('lists only the other unfinished rooms when a room is tidy', () => {
-    let p = fill(emptyProgress(), 'bedroom');
-    p = fill(p, 'kitchen');
-    expect(roomPrompt(p, 'bedroom')).toEqual({ kind: 'roomDone', rooms: ['living', 'entry'], reward: true });
-  });
-
-  it('locks Dress and Koro until the whole house is tidy', () => {
-    const p = fill(emptyProgress(), 'bedroom', 10);
+  it('opens Tatsu at 10 things put back; Dress and Koro once the house is tidy', () => {
+    let p = clearRoom(emptyProgress(), 'bedroom');
+    expect(isRewardPlayable(p, 'tatsu')).toBe(false);
+    p = clearRoom(p, 'living');
+    expect(totalPlaced(p)).toBe(REWARD_AT);
     expect(isRewardPlayable(p, 'tatsu')).toBe(true);
     expect(isRewardPlayable(p, 'dress')).toBe(false);
     expect(isRewardPlayable(p, 'koro')).toBe(false);
-    expect(isRewardPlayable(emptyProgress(), 'tatsu')).toBe(false);
-  });
-
-  it('opens everything and celebrates once when the house is tidy', () => {
-    const p = ROOM_ORDER.reduce((acc, r) => fill(acc, r), emptyProgress());
-    expect(totalPlaced(p)).toBe(TOTAL_ITEMS);
-    expect(isHouseDone(p)).toBe(true);
-    expect(roomPrompt(p, 'entry')).toEqual({ kind: 'houseDone' });
-    expect(shouldCelebrate(p)).toBe(true);
-    expect(shouldCelebrate({ ...p, celebrated: true })).toBe(false);
+    p = clearAll(p);
     for (const r of ['tatsu', 'dress', 'koro'] as const) expect(isRewardPlayable(p, r)).toBe(true);
+    // They stay open on the next level.
+    expect(isRewardPlayable(setLevel(p, 2), 'koro')).toBe(true);
   });
 
-  it('parses saved progress defensively', () => {
+  it('celebrates once per level', () => {
+    const p = clearAll(emptyProgress());
+    expect(shouldCelebrate(p)).toBe(true);
+    expect(shouldCelebrate({ ...p, celebrated: { ...p.celebrated, 1: true } })).toBe(false);
+  });
+});
+
+describe('saved progress', () => {
+  it('parses defensively', () => {
     expect(parseProgress('not json')).toEqual(emptyProgress());
-    const p = parseProgress(JSON.stringify({ placed: { bedroom: ['pillow', 'pillow', 'bogus', 3] }, celebrated: true }));
-    expect(p.placed.bedroom).toEqual(['pillow']);
-    expect(p.celebrated).toBe(false);
+    expect(hasStarted(emptyProgress())).toBe(false);
+    const p = parseProgress(JSON.stringify({ level: 3, best: 0, cleared: { 1: ['bedroom', 'bogus', 'bedroom'] }, celebrated: { 1: true } }));
+    expect(p.cleared[1]).toEqual(['bedroom']);
+    expect(p.level).toBe(1);
+    expect(p.celebrated[1]).toBe(false);
+    expect(hasStarted(p)).toBe(true);
+  });
+
+  it('round-trips', () => {
+    const p = setLevel(clearAll(emptyProgress()), 2);
+    expect(parseProgress(JSON.stringify(p))).toEqual(p);
   });
 });

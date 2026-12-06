@@ -4,6 +4,15 @@ import { at, canvasTexture, cyl, group, mat, plane, rbox, sph, torus } from './k
 
 export type BedroomTheme = 'classic' | 'princess' | 'space';
 
+/**
+ * 'front' looks in through the open front (wide screens). 'side' looks in across the room's
+ * depth from one side (upright phones), with that side's wall left out; see SIDE_CAMERA.
+ */
+export type RoomView = 'front' | 'side';
+
+/** Which side the camera stands on in the side view (x sign): the side with low furniture. */
+export const SIDE_CAMERA: Record<RoomId, -1 | 1> = { bedroom: -1, living: -1, kitchen: -1, entry: 1 };
+
 export interface RoomBuild {
   root: THREE.Group;
   /** Glow-in-the-dark sticker materials. */
@@ -48,13 +57,13 @@ function planks(base: string, line: string) {
 
 function tatami() {
   return canvasTexture(512, (ctx, s) => {
-    ctx.fillStyle = '#d9d79a';
+    ctx.fillStyle = '#cfd57c';
     ctx.fillRect(0, 0, s, s);
     for (let y = 0; y < s; y += 4) {
       ctx.fillStyle = y % 8 ? 'rgba(140,140,60,0.10)' : 'rgba(255,255,220,0.12)';
       ctx.fillRect(0, y, s, 2);
     }
-    ctx.fillStyle = '#5d7a4e';
+    ctx.fillStyle = '#4f8a45';
     // Two mats per tile, with cloth borders.
     ctx.fillRect(0, 0, s, 14);
     ctx.fillRect(0, s / 2 - 7, s, 14);
@@ -137,6 +146,8 @@ function shell(b: RoomBuild, o: ShellOpts) {
   const rail = at(rbox(HALF_W * 2 + T * 2, 0.1, T + 0.04, trim, 0.04), 0, ROOM_H - 0.04, -HALF_D - T / 2);
   const railL = at(rbox(T + 0.04, 0.1, HALF_D * 2, trim, 0.04), -HALF_W - T / 2, ROOM_H - 0.04, 0);
   const railR = at(rbox(T + 0.04, 0.1, HALF_D * 2, trim, 0.04), HALF_W + T / 2, ROOM_H - 0.04, 0);
+  for (const o of [left, bl, railL]) o.userData.wallSide = -1;
+  for (const o of [right, br, railR]) o.userData.wallSide = 1;
   b.root.add(slab, floor, back, left, right, bb, bl, br, rail, railL, railR);
 }
 
@@ -207,7 +218,8 @@ function starShape(r: number) {
   return new THREE.ExtrudeGeometry(s, { depth: 0.015, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.006, bevelSegments: 2 });
 }
 
-function stickers(b: RoomBuild) {
+/** Glow stickers on the back wall and one side wall (sx: -1 left, 1 right). */
+function stickers(b: RoomBuild, sx: -1 | 1) {
   const glow = new THREE.MeshStandardMaterial({ color: '#f2ffe4', emissive: '#b8ff9c', emissiveIntensity: 0.05, roughness: 0.6 });
   const glow2 = new THREE.MeshStandardMaterial({ color: '#fff6d8', emissive: '#c6f7ff', emissiveIntensity: 0.05, roughness: 0.6 });
   b.glow.push(glow, glow2);
@@ -224,8 +236,8 @@ function stickers(b: RoomBuild) {
   const starsLeft: [number, number, number][] = [[-2.0, 2.4, 0.1], [-0.8, 2.65, 0.08], [0.4, 2.3, 0.11], [1.6, 2.55, 0.09], [2.5, 2.2, 0.07]];
   for (const [z, y, r] of starsLeft) {
     const m = new THREE.Mesh(starShape(r), glow);
-    m.position.set(-HALF_W + 0.01, y, z);
-    m.rotation.y = Math.PI / 2;
+    m.position.set(sx * (HALF_W - 0.01), y, z);
+    m.rotation.y = -sx * (Math.PI / 2);
     b.root.add(m);
   }
   const planet = (x: number, y: number, z: number, r: number, ry: number, ringed: boolean) => {
@@ -248,22 +260,22 @@ function stickers(b: RoomBuild) {
   };
   planet(-2.25, 2.55, -HALF_D + 0.012, 0.2, 0, true);
   planet(2.6, 2.65, -HALF_D + 0.012, 0.15, 0, false);
-  planet(-HALF_W + 0.012, 2.4, -1.4, 0.18, Math.PI / 2, true);
-  planet(-HALF_W + 0.012, 2.6, 1.1, 0.12, Math.PI / 2, false);
+  planet(sx * (HALF_W - 0.012), 2.4, -1.4, 0.18, -sx * (Math.PI / 2), true);
+  planet(sx * (HALF_W - 0.012), 2.6, 1.1, 0.12, -sx * (Math.PI / 2), false);
 }
 
-function holidayLights(b: RoomBuild) {
+function holidayLights(b: RoomBuild, sx: -1 | 1) {
   const pts: THREE.Vector3[] = [];
   const y = ROOM_H - 0.28;
-  // Left wall, front to back, then across the back wall.
+  // Side wall, front to back, then across the back wall.
   for (let i = 0; i <= 10; i++) {
     const t = i / 10;
     const z = 2.6 - t * 5.5;
-    pts.push(new THREE.Vector3(-HALF_W + 0.06, y - Math.sin(t * Math.PI * 3) ** 2 * 0.16, z));
+    pts.push(new THREE.Vector3(sx * (HALF_W - 0.06), y - Math.sin(t * Math.PI * 3) ** 2 * 0.16, z));
   }
   for (let i = 1; i <= 16; i++) {
     const t = i / 16;
-    const x = -HALF_W + 0.1 + t * (HALF_W * 2 - 0.2);
+    const x = sx * (HALF_W - 0.1 - t * (HALF_W * 2 - 0.2));
     pts.push(new THREE.Vector3(x, y - Math.sin(t * Math.PI * 4) ** 2 * 0.2, -HALF_D + 0.06));
   }
   const curve = new THREE.CatmullRomCurve3(pts);
@@ -281,7 +293,7 @@ function holidayLights(b: RoomBuild) {
     b.bulbs.push({ m, phase: i * 1.7 });
     b.root.add(bulb);
   }
-  for (const [x, z, c] of [[-1.5, -2.6, '#ff8ad8'], [2.0, -2.6, '#ffd35c'], [-3.6, 0.6, '#5fb8ff']] as const) {
+  for (const [x, z, c] of [[-1.5, -2.6, '#ff8ad8'], [2.0, -2.6, '#ffd35c'], [-3.6 * -sx, 0.6, '#5fb8ff']] as const) {
     const l = new THREE.PointLight(c, 0, 3, 1.8);
     l.position.set(x, y - 0.2, z);
     b.lampLights.push(l);
@@ -289,13 +301,13 @@ function holidayLights(b: RoomBuild) {
   }
 }
 
-function buildBedroom(b: RoomBuild, theme: BedroomTheme) {
+function buildBedroom(b: RoomBuild, theme: BedroomTheme, view: RoomView) {
   const t = {
-    classic: { wall: '#fdf1e1', accent: '#ffe2cf', bed: '#9fd0f2', bedTrim: '#ffffff', rug: '#ffd7a8', rugRing: '#ffb98a', curtain: '#ffc9b3', chest: '#f4a76b' },
-    princess: { wall: '#ffe9f2', accent: '#ffd3e4', bed: '#ffb6d0', bedTrim: '#fff2f7', rug: '#f9c8ff', rugRing: '#e79ae8', curtain: '#ffc1dc', chest: '#f7a8c8' },
-    space: { wall: '#dfe8ff', accent: '#5a6fc0', bed: '#5fbde8', bedTrim: '#ffd35c', rug: '#8fa4f0', rugRing: '#5a6fc0', curtain: '#6d7fd0', chest: '#7b8fe0' },
+    classic: { wall: '#ffdcc4', accent: '#ffc4a3', bed: '#6fbcef', bedTrim: '#ffffff', rug: '#ffc078', rugRing: '#ff9a5c', curtain: '#ff9f86', chest: '#f48a4b' },
+    princess: { wall: '#ffd3e6', accent: '#ffb5d4', bed: '#ff8fbd', bedTrim: '#fff2f7', rug: '#f2a6ff', rugRing: '#d877e0', curtain: '#ff9fca', chest: '#f784b4' },
+    space: { wall: '#c9d8ff', accent: '#4a5fc0', bed: '#5fbde8', bedTrim: '#ffd35c', rug: '#8fa4f0', rugRing: '#5a6fc0', curtain: '#6d7fd0', chest: '#7b8fe0' },
   }[theme];
-  shell(b, { wall: t.wall, accentWall: t.accent, floor: planks('#ecd1a8', 'rgba(150,100,60,0.35)') });
+  shell(b, { wall: t.wall, accentWall: t.accent, floor: planks('#e2ae74', 'rgba(130,80,40,0.4)') });
   windowOnBack(b, 0.5, 1.3, 1.25, 1.0, t.curtain);
   rugRound(b, 0, 1.4, 1.5, t.rug, t.rugRing);
 
@@ -333,8 +345,10 @@ function buildBedroom(b: RoomBuild, theme: BedroomTheme) {
   for (const z of [-1.3, 0.6]) b.root.add(at(rbox(0.06, 0.24, 0.06, WOOD_DARK, 0.02), 3.92, 1.38, z));
 
   andon(b, -3.45, 0.6);
-  stickers(b);
-  holidayLights(b);
+  // Stickers and lights go on a wall the camera can see: the far one in the side view.
+  const deco = view === 'side' ? (-SIDE_CAMERA.bedroom as -1 | 1) : -1;
+  stickers(b, deco);
+  holidayLights(b, deco);
 
   if (theme === 'princess') {
     const canopy = mat('#ffd6e8', { opacity: 0.78 });
@@ -343,7 +357,9 @@ function buildBedroom(b: RoomBuild, theme: BedroomTheme) {
     const drapeR = at(rbox(0.5, 1.7, 0.06, canopy, 0.03), -1.25, 0.95, -2.55);
     drapeL.rotation.z = 0.1;
     drapeR.rotation.z = -0.1;
-    b.root.add(crown, drapeL, drapeR);
+    // The drapes would hide the pillow from the side camera.
+    b.root.add(crown);
+    if (view === 'front') b.root.add(drapeL, drapeR);
     const flags = ['#ff8ab8', '#ffd35c', '#b88cff', '#7fd8ff'];
     for (let i = 0; i < 12; i++) {
       const f = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 3), mat(flags[i % 4]));
@@ -381,7 +397,7 @@ function buildBedroom(b: RoomBuild, theme: BedroomTheme) {
 /* ---------- living room ---------- */
 
 function buildLiving(b: RoomBuild) {
-  shell(b, { wall: '#f8eedc', accentWall: '#f3e3c8', floor: tatami(), trim: WOOD });
+  shell(b, { wall: '#fbe3b4', accentWall: '#f4cf8c', floor: tatami(), trim: WOOD });
   // Wooden posts and a transom beam: classic chanoma framing.
   for (const x of [-HALF_W + 0.08, HALF_W - 0.08]) b.root.add(at(rbox(0.14, ROOM_H, 0.14, WOOD, 0.03), x, 0, -HALF_D + 0.06));
   b.root.add(at(rbox(HALF_W * 2, 0.12, 0.1, WOOD, 0.03), 0, 2.2, -HALF_D + 0.05));
@@ -428,8 +444,8 @@ function buildLiving(b: RoomBuild) {
 
 /* ---------- kitchen ---------- */
 
-function buildKitchen(b: RoomBuild) {
-  shell(b, { wall: '#eef8f1', accentWall: '#e2f2e8', floor: tiles('#f4ede0', '#d9e8d6'), trim: '#d2b48c' });
+function buildKitchen(b: RoomBuild, view: RoomView) {
+  shell(b, { wall: '#c9f0dc', accentWall: '#ade6c9', floor: tiles('#fff1d6', '#b8e3bf'), trim: '#d2b48c' });
   // Backsplash tiles.
   b.root.add(at(rbox(5.55, 0.6, 0.03, '#d7efff', 0.01), -1.175, 0.95, -HALF_D + 0.015));
   // Counter run with cupboard doors.
@@ -446,7 +462,8 @@ function buildKitchen(b: RoomBuild) {
   for (const [x, z] of [[-3.45, -2.7], [-3.05, -2.4]] as const) b.root.add(at(torus(0.12, 0.02, INK), x, 0.96, z).rotateX(Math.PI / 2));
   // Open shelf and upper cupboards.
   b.root.add(at(rbox(3.4, 0.06, 0.42, WOOD_LIGHT, 0.02), -1.9, 1.56, -2.75));
-  for (let i = 0; i < 3; i++) b.root.add(at(rbox(1.1, 0.65, 0.42, '#9fd4c0', 0.05), -3.25 + i * 1.15, 2.05, -2.76));
+  // Upper cupboards: only from the front; seen from the side they'd cover the shelf below.
+  if (view === 'front') for (let i = 0; i < 3; i++) b.root.add(at(rbox(1.1, 0.65, 0.42, '#9fd4c0', 0.05), -3.25 + i * 1.15, 2.05, -2.76));
   windowOnBack(b, 0.75, 1.3, 1.0, 0.85);
 
   // Fridge.
@@ -475,7 +492,7 @@ function buildKitchen(b: RoomBuild) {
 /* ---------- entry ---------- */
 
 function buildEntry(b: RoomBuild) {
-  shell(b, { wall: '#fdf3e3', accentWall: '#f6e6cc', floor: planks('#e6c79d', 'rgba(150,100,60,0.3)') });
+  shell(b, { wall: '#ffe2ad', accentWall: '#ffc98a', floor: planks('#dba56a', 'rgba(130,80,40,0.38)') });
   // Genkan stone area and the step up.
   const st = new THREE.MeshStandardMaterial({ map: stone(), roughness: 0.9 });
   const stoneFloor = plane(HALF_W * 2 - 1.6, 1.5, st);
@@ -549,11 +566,15 @@ function buildEntry(b: RoomBuild) {
   b.root.add(at(sph(0.28, '#7cc576', 1, 1.2, 1), -1.9, 0.6, -2.6));
 }
 
-export function buildRoom(id: RoomId, theme: BedroomTheme = 'classic'): RoomBuild {
+export function buildRoom(id: RoomId, theme: BedroomTheme = 'classic', view: RoomView = 'front'): RoomBuild {
   const b = newBuild();
-  if (id === 'bedroom') buildBedroom(b, theme);
+  if (id === 'bedroom') buildBedroom(b, theme, view);
   else if (id === 'living') buildLiving(b);
-  else if (id === 'kitchen') buildKitchen(b);
+  else if (id === 'kitchen') buildKitchen(b, view);
   else buildEntry(b);
+  // The side camera looks in over the wall on its own side, so that wall stays out.
+  if (view === 'side') b.root.traverse((o) => {
+    if (o.userData.wallSide === SIDE_CAMERA[id]) o.visible = false;
+  });
   return b;
 }

@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  clearRoom,
   emptyProgress,
   hasStarted,
-  isHouseDone,
   loadProgress,
-  placeItem,
   rewardsOpen,
   saveProgress,
+  unfinishedRooms,
+  setLevel,
   shouldCelebrate,
   type Progress,
   type RewardId,
 } from './game/progress';
-import { ROOMS, ROOM_ORDER, type RoomId } from './game/rooms';
+import { ROOM_ORDER, type Level, type RoomId } from './game/rooms';
 import type { BedroomTheme } from './three/furniture';
 import { RoomScreen } from './screens/RoomScreen';
 import { Dance, Dress, Home, House, Rewards } from './screens/Simple';
@@ -41,14 +42,13 @@ function loadTheme(): BedroomTheme {
 
 declare global {
   interface Window {
-    __komorebi?: { fill: (count: number) => void; reset: () => void };
+    __komorebi?: { fill: (rooms: number) => void; reset: () => void };
   }
 }
 
 export function App() {
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [screen, setScreen] = useState<Screen>({ name: 'home' });
-  const [lastRoom, setLastRoom] = useState<RoomId>('bedroom');
   const [lightsOn, setLightsOn] = useState(true);
   const [theme, setTheme] = useState<BedroomTheme>(loadTheme);
   const celebrateTimer = useRef<number | undefined>(undefined);
@@ -63,26 +63,29 @@ export function App() {
   }, [theme]);
 
   const go = useCallback((s: Screen) => {
-    if (s.name === 'room') setLastRoom(s.room);
     setScreen(s);
     window.scrollTo(0, 0);
   }, []);
 
   // When the last item in the house goes back, the dogs dance, then the full reward choice opens.
   useEffect(() => {
-    if (!shouldCelebrate(progress) || screen.name !== 'room') return;
+    if (!shouldCelebrate(progress) || (screen.name !== 'room' && screen.name !== 'house')) return;
     celebrateTimer.current = window.setTimeout(() => go({ name: 'dance' }), 900);
     return () => window.clearTimeout(celebrateTimer.current);
   }, [progress, screen.name, go]);
 
-  const onPlace = useCallback((room: RoomId, id: string) => {
-    setProgress((p) => placeItem(p, room, id));
+  const onCleared = useCallback((room: RoomId) => {
+    setProgress((p) => clearRoom(p, room));
   }, []);
 
   const finishDance = useCallback(() => {
-    setProgress((p) => ({ ...p, celebrated: true }));
+    setProgress((p) => ({ ...p, celebrated: { ...p.celebrated, [p.level]: true } }));
     go({ name: 'rewards' });
   }, [go]);
+
+  const pickLevel = useCallback((level: Level) => {
+    setProgress((p) => setLevel(p, level));
+  }, []);
 
   const pickReward = (r: RewardId) => go({ name: r });
 
@@ -90,20 +93,8 @@ export function App() {
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     window.__komorebi = {
-      fill: (count: number) =>
-        setProgress((p) => {
-          let next = p;
-          let left = count;
-          for (const r of ROOM_ORDER)
-            for (const it of ROOMS[r].items) {
-              if (left <= 0) break;
-              if (!next.placed[r].includes(it.id)) {
-                next = placeItem(next, r, it.id);
-                left--;
-              }
-            }
-          return next;
-        }),
+      /** Marks the first `rooms` rooms tidy on the current level. */
+      fill: (rooms: number) => setProgress((p) => ROOM_ORDER.slice(0, rooms).reduce(clearRoom, p)),
       reset: () => setProgress(emptyProgress()),
     };
   }, []);
@@ -124,6 +115,7 @@ export function App() {
       return (
         <House
           progress={progress}
+          onLevel={pickLevel}
           onRoom={(room) => go({ name: 'room', room })}
           onHome={() => go({ name: 'home' })}
           onRewards={rewardsOpen(progress) ? () => go({ name: 'rewards' }) : undefined}
@@ -132,33 +124,34 @@ export function App() {
     case 'room':
       return (
         <RoomScreen
+          key={`${screen.room}-${progress.level}`}
           room={screen.room}
           progress={progress}
           theme={theme}
           lightsOn={lightsOn}
           onToggleLights={() => setLightsOn((v) => !v)}
-          onPlace={onPlace}
+          onCleared={onCleared}
           onHouse={() => go({ name: 'house' })}
           onRoom={(room) => go({ name: 'room', room })}
           onRewards={() => go({ name: 'rewards' })}
-          onContinue={() => setProgress((p) => ({ ...p, keepCleaning: true }))}
+          onLevel={(level) => {
+            pickLevel(level);
+            go({ name: 'room', room: 'bedroom' });
+          }}
         />
       );
     case 'dance':
       return <Dance onDone={finishDance} />;
     case 'rewards': {
-      const done = isHouseDone(progress);
+      const done = progress.best > 0;
       return (
         <Rewards
           progress={progress}
           onPick={pickReward}
           backLabel={done ? 'House' : 'Continue cleaning'}
           onBack={() => {
-            if (done) go({ name: 'house' });
-            else {
-              setProgress((p) => ({ ...p, keepCleaning: true }));
-              go({ name: 'room', room: lastRoom });
-            }
+            const next = unfinishedRooms(progress)[0];
+            go(done || !next ? { name: 'house' } : { name: 'room', room: next });
           }}
         />
       );
@@ -166,12 +159,10 @@ export function App() {
     case 'dress':
       return (
         <Dress
-          progress={progress}
           theme={theme}
           onTheme={setTheme}
           lightsOn={lightsOn}
           onToggleLights={() => setLightsOn((v) => !v)}
-          onPlace={(id) => onPlace('bedroom', id)}
           onBack={() => go({ name: 'rewards' })}
         />
       );

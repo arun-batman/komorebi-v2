@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { RoomId } from '../game/rooms';
 
 const INK = '#3b3340';
@@ -82,27 +82,22 @@ function RoomInterior({ id }: { id: RoomId }) {
   }
 }
 
-export interface HouseProgress {
-  done: number;
-  total: number;
-}
+/** One room's drawing on its own, for the House screen's room tiles. */
+const WALL: Record<RoomId, string> = { bedroom: '#fff0e1', living: '#f8eedc', kitchen: '#eef8f1', entry: '#fdf3e3' };
 
-interface HouseArtProps {
-  rooms?: Record<RoomId, HouseProgress>;
-  onRoom?: (id: RoomId) => void;
-  className?: string;
-}
-
-/** The one house cutaway: decorative on Home, tappable on the House screen. */
-export function HouseArt({ rooms, onRoom, className }: HouseArtProps) {
-  const key = (id: RoomId) => (e: KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onRoom?.(id);
-    }
-  };
+export function RoomArt({ id, className }: { id: RoomId; className?: string }) {
+  // The drawing sits on the floor of its tile; the wall colour fills any spare height above it.
   return (
-    <svg className={className} viewBox="0 0 410 360" role={onRoom ? 'group' : 'img'} aria-label="The house">
+    <svg className={className} viewBox={`0 0 ${CW} ${CH}`} preserveAspectRatio="xMidYMax meet" style={{ background: WALL[id] }} aria-hidden>
+      <RoomInterior id={id} />
+    </svg>
+  );
+}
+
+/** The house cutaway on Home. */
+export function HouseArt({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 410 360" role="img" aria-label="The house">
       <ellipse cx="205" cy="336" rx="200" ry="26" fill="#a8d88f" />
       <ellipse cx="205" cy="330" rx="170" ry="16" fill="#bfe3a6" />
       {/* Tree with dappled light */}
@@ -120,38 +115,17 @@ export function HouseArt({ rooms, onRoom, className }: HouseArtProps) {
       <path d="M100 104 L205 56 L310 104" fill="none" stroke="#7d8db0" strokeWidth="5" strokeLinecap="round" />
       <rect x="276" y="62" width="20" height="38" rx="3" fill="#c0563f" stroke={INK} strokeWidth="3" />
       <rect x="80" y="220" width="250" height="8" fill="#d8b893" />
-      {CELLS.map((c) => {
-        const p = rooms?.[c.id];
-        const done = p && p.done >= p.total;
-        return (
-          <g
-            key={c.id}
-            transform={`translate(${c.x} ${c.y})`}
-            className={onRoom ? 'house-room' : undefined}
-            role={onRoom ? 'button' : undefined}
-            tabIndex={onRoom ? 0 : undefined}
-            aria-label={onRoom ? `${c.label}${p ? `, ${p.done} of ${p.total} put back` : ''}` : undefined}
-            onClick={onRoom ? () => onRoom(c.id) : undefined}
-            onKeyDown={onRoom ? key(c.id) : undefined}
-          >
-            <clipPath id={`clip-${c.id}`}>
-              <rect width={CW} height={CH} rx="6" />
-            </clipPath>
-            <g clipPath={`url(#clip-${c.id})`}>
-              <RoomInterior id={c.id} />
-            </g>
-            <rect className="house-room-frame" width={CW} height={CH} rx="6" fill="none" stroke={INK} strokeWidth="3" />
-            {p && (
-              <g transform={`translate(${CW / 2} ${CH - 4})`} pointerEvents="none">
-                <rect x="-53" y="-17" width="106" height="20" rx="10" fill={done ? '#3f9e5a' : '#fffaf2'} stroke={INK} strokeWidth="2" />
-                <text y="-3" textAnchor="middle" className="house-room-label" fill={done ? '#fff' : INK}>
-                  {done ? `${c.label} ✓` : `${c.label} ${p.done}/${p.total}`}
-                </text>
-              </g>
-            )}
+      {CELLS.map((c) => (
+        <g key={c.id} transform={`translate(${c.x} ${c.y})`}>
+          <clipPath id={`clip-${c.id}`}>
+            <rect width={CW} height={CH} rx="6" />
+          </clipPath>
+          <g clipPath={`url(#clip-${c.id})`}>
+            <RoomInterior id={c.id} />
           </g>
-        );
-      })}
+          <rect width={CW} height={CH} rx="6" fill="none" stroke={INK} strokeWidth="3" />
+        </g>
+      ))}
     </svg>
   );
 }

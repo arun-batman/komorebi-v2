@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import { HALF_D, HALF_W, ROOMS, messLayout, type ItemDef, type RoomId } from '../game/rooms';
-import { buildRoom, type BedroomTheme, type RoomBuild } from './furniture';
+import { SIDE_CAMERA, buildRoom, type BedroomTheme, type RoomBuild, type RoomView } from './furniture';
 import { makeItem } from './items';
 import { isShared } from './kit';
 
 export interface RoomSceneOpts {
   room: RoomId;
   theme?: BedroomTheme;
+  /** The things to put back in this room (a level's share of the room's items). Defaults to all. */
+  items?: ItemDef[];
   placed: ReadonlySet<string>;
   lightsOn: boolean;
+  /** Whether things can be picked up (off before the clock starts and after it runs out). */
+  enabled?: boolean;
   onPlace?: (id: string) => void;
 }
 
@@ -37,20 +41,40 @@ interface Spark {
 const RING_RED = '#e8473c';
 const DRAG_START_PX = 7;
 const TAU = Math.PI * 2;
+/** Stages narrower than this look at the room from the side, so its long side runs down the screen. */
+const SIDE_VIEW_BELOW = 0.9;
+const viewFor = (aspect: number): RoomView => (aspect < SIDE_VIEW_BELOW ? 'side' : 'front');
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+function disposeTree(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.geometry && !isShared(m.geometry)) m.geometry.dispose();
+    const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+    for (const mt of mats) {
+      if (isShared(mt)) continue;
+      const map = (mt as THREE.MeshStandardMaterial).map;
+      if (map) map.dispose();
+      mt.dispose();
+    }
+  });
+}
 
 export class RoomScene {
   readonly renderer: THREE.WebGLRenderer;
   readonly camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
   private scene = new THREE.Scene();
   private build: RoomBuild;
+  private roomId: RoomId;
+  private theme?: BedroomTheme;
+  private view: RoomView;
   private items = new Map<string, ItemRt>();
   private rings = new Map<string, THREE.Group>();
   private sparks: Spark[] = [];
   private raycaster = new THREE.Raycaster();
   private floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  private hemi = new THREE.HemisphereLight('#fff8ec', '#e9d7be', 1.5);
+  private hemi = new THREE.HemisphereLight('#fff6e6', '#d9b98f', 1.5);
   private ambient = new THREE.AmbientLight('#ffffff', 0.35);
   private key = new THREE.DirectionalLight('#fff3dd', 2.3);
   private fill = new THREE.DirectionalLight('#dfeeff', 0.6);
@@ -67,17 +91,20 @@ export class RoomScene {
   private selected: string | null = null;
   private tag: HTMLDivElement;
   private onPlace?: (id: string) => void;
+  private enabled: boolean;
   private disposed = false;
 
   constructor(private container: HTMLElement, opts: RoomSceneOpts) {
     this.lightsOn = opts.lightsOn;
     this.dark = opts.lightsOn ? 0 : 1;
     this.onPlace = opts.onPlace;
+    this.enabled = opts.enabled ?? true;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    // Neutral tone mapping keeps the toy colours saturated (ACES greyed them out in daylight).
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const canvas = this.renderer.domElement;
@@ -103,9 +130,13 @@ export class RoomScene {
     this.moon.position.set(-2, 6, 5);
     this.scene.add(this.hemi, this.ambient, this.key, this.fill, this.moon);
 
-    this.build = buildRoom(opts.room, opts.theme);
+    this.roomId = opts.room;
+    this.theme = opts.theme;
+    const r0 = container.getBoundingClientRect();
+    this.view = viewFor(r0.width / Math.max(1, r0.height));
+    this.build = buildRoom(opts.room, opts.theme, this.view);
     this.scene.add(this.build.root);
-    this.addItems(opts.room, opts.placed);
+    this.addItems(opts.room, opts.items ?? ROOMS[opts.room].items, opts.placed);
     this.applyLight();
 
     canvas.addEventListener('pointerdown', this.onDown);
@@ -122,12 +153,12 @@ export class RoomScene {
 
   /* ---------- setup ---------- */
 
-  private addItems(roomId: RoomId, placed: ReadonlySet<string>) {
+  private addItems(roomId: RoomId, defs: ItemDef[], placed: ReadonlySet<string>) {
     const room = ROOMS[roomId];
-    const mess = messLayout(room);
+    const mess = messLayout(room, defs);
     const pickGeo = new THREE.SphereGeometry(1, 10, 8);
     const pickMat = new THREE.MeshBasicMaterial({ visible: false });
-    room.items.forEach((def, i) => {
+    defs.forEach((def, i) => {
       const inner = makeItem(def);
       const pose = new THREE.Group();
       pose.add(inner);
@@ -184,15 +215,21 @@ export class RoomScene {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.028, 10, 40), ringMat);
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.21, 32), discMat);
     g.add(ring, disc);
+    g.userData.ringMat = ringMat;
+    this.orientRing(g, def);
+    return g;
+  }
+
+  /** Floor/shelf rings lie flat; wall rings stand up and turn toward the camera's side. */
+  private orientRing(g: THREE.Group, def: ItemDef) {
     const [x, y, z] = def.slot;
     if (def.orient === 'wall') {
+      g.rotation.set(0, this.view === 'side' ? SIDE_CAMERA[this.roomId] * (Math.PI / 2) : 0, 0);
       g.position.set(x, y - 0.28, z + 0.12);
     } else {
-      g.rotation.x = -Math.PI / 2;
+      g.rotation.set(-Math.PI / 2, 0, 0);
       g.position.set(x, y + 0.02, z);
     }
-    g.userData.ringMat = ringMat;
-    return g;
   }
 
   private toFloor(rt: ItemRt, snap = false) {
@@ -238,6 +275,15 @@ export class RoomScene {
     this.lightsOn = on;
   }
 
+  /** Turns picking things up on or off; anything in hand goes back to the floor. */
+  setEnabled(on: boolean) {
+    this.enabled = on;
+    if (on) return;
+    if (this.press?.id) this.release(this.press.id);
+    if (this.selected) this.release(this.selected);
+    this.press = null;
+  }
+
   setOnPlace(fn?: (id: string) => void) {
     this.onPlace = fn;
   }
@@ -260,17 +306,7 @@ export class RoomScene {
     c.removeEventListener('pointerup', this.onUp);
     c.removeEventListener('pointercancel', this.onCancel);
     c.removeEventListener('pointerleave', this.onLeave);
-    this.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.geometry && !isShared(m.geometry)) m.geometry.dispose();
-      const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
-      for (const mt of mats) {
-        if (isShared(mt)) continue;
-        const map = (mt as THREE.MeshStandardMaterial).map;
-        if (map) map.dispose();
-        mt.dispose();
-      }
-    });
+    disposeTree(this.scene);
     this.renderer.dispose();
     c.remove();
     this.tag.remove();
@@ -285,6 +321,8 @@ export class RoomScene {
     this.renderer.setSize(this.width, this.height, false);
     this.renderer.domElement.style.width = `${this.width}px`;
     this.renderer.domElement.style.height = `${this.height}px`;
+    const view = viewFor(this.width / this.height);
+    if (view !== this.view) this.setView(view);
     this.fitCamera();
     this.render();
   }
@@ -297,17 +335,26 @@ export class RoomScene {
     const aspect = this.width / this.height;
     const cam = this.camera;
     cam.aspect = aspect;
-    cam.fov = aspect < 1 ? 34 : 30;
+    const side = this.view === 'side';
+    // Front: wide stages look in level-ish, squarer ones look down more. Side: a long lens looking
+    // steeply down (about 63° shows the most of a room 3 m tall), so the near edge doesn't splay.
+    const t = THREE.MathUtils.clamp((aspect - 0.9) / (1.6 - 0.9), 0, 1);
+    cam.fov = side ? 20 : lerp(26, 30, t);
     cam.updateProjectionMatrix();
-    // Wide stages look in from the front; tall stages look down a little more so the
-    // room's depth uses some of the extra height. Width is always filled edge to edge.
-    const t = THREE.MathUtils.clamp((aspect - 0.5) / (1.6 - 0.5), 0, 1);
-    const elev = THREE.MathUtils.degToRad(lerp(56, 27, t));
-    const dir = new THREE.Vector3(0, Math.sin(elev), Math.cos(elev));
+    const elev = THREE.MathUtils.degToRad(side ? 60 : lerp(48, 27, t));
+    const sx = SIDE_CAMERA[this.roomId];
+    const dir = side
+      ? new THREE.Vector3(sx * Math.cos(elev), Math.sin(elev), 0)
+      : new THREE.Vector3(0, Math.sin(elev), Math.cos(elev));
     const pts: THREE.Vector3[] = [];
     for (const x of [-HALF_W - 0.16, HALF_W + 0.16])
       for (const y of [-0.17, 3.02])
-        for (const z of [-HALF_D - 0.16, HALF_D + 0.02]) pts.push(new THREE.Vector3(x, y, z));
+        for (const z of [-HALF_D - 0.16, HALF_D + 0.02]) {
+          // From the side there is no wall on the camera's side or across the front: only the
+          // back wall's near end stands tall there.
+          if (side && y > 0 && Math.sign(x) === sx && z > 0) continue;
+          pts.push(new THREE.Vector3(x, y, z));
+        }
     const target = new THREE.Vector3(0, 1.1, 0);
     const mx = 0.985;
     const my = 0.97;
@@ -323,7 +370,7 @@ export class RoomScene {
     let d = 20;
     for (let iter = 0; iter < 4; iter++) {
       let lo = 3;
-      let hi = 80;
+      let hi = 120;
       for (let k = 0; k < 28; k++) {
         const mid = (lo + hi) / 2;
         if (fits(mid)) hi = mid;
@@ -347,6 +394,17 @@ export class RoomScene {
       target.addScaledVector(right, cx * halfH * aspect).addScaledVector(up, cy * halfH);
     }
     fits(d);
+  }
+
+  /** Rebuilds the furniture for the other camera (a phone turned on its side) and turns wall rings to face it. */
+  private setView(view: RoomView) {
+    this.view = view;
+    this.scene.remove(this.build.root);
+    disposeTree(this.build.root);
+    this.build = buildRoom(this.roomId, this.theme, view);
+    this.scene.add(this.build.root);
+    for (const [id, ring] of this.rings) this.orientRing(ring, this.items.get(id)!.def);
+    this.applyLight();
   }
 
   private project(v: THREE.Vector3) {
@@ -385,6 +443,7 @@ export class RoomScene {
 
   private onDown = (e: PointerEvent) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (!this.enabled) return;
     const { x, y } = this.local(e);
     const id = this.hitItem(x, y);
     this.renderer.domElement.setPointerCapture(e.pointerId);
@@ -401,7 +460,7 @@ export class RoomScene {
   private onMove = (e: PointerEvent) => {
     const { x, y } = this.local(e);
     if (!this.press) {
-      this.renderer.domElement.style.cursor = this.hitItem(x, y) ? 'grab' : 'default';
+      this.renderer.domElement.style.cursor = this.enabled && this.hitItem(x, y) ? 'grab' : 'default';
       return;
     }
     if (!this.press.id) return;
