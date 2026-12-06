@@ -7,6 +7,7 @@ import { RoomStage } from './RoomStage';
 import { LightButton } from '../ui/LightButton';
 import { Dialogue } from '../ui/Dialogue';
 import { nextChat, type SpeakerId } from '../game/talk';
+import type { Hero } from '../game/hero';
 
 interface Props {
   room: RoomId;
@@ -15,6 +16,8 @@ interface Props {
   /** The bedroom's decorations (shown in the bedroom only). */
   decor: DecorPiece[];
   lightsOn: boolean;
+  /** The player's character, walking about the room. */
+  hero: Hero;
   onToggleLights: () => void;
   /** Every thing went back before the clock ran out, in `seconds`. */
   onCleared: (room: RoomId, seconds: number) => void;
@@ -156,6 +159,7 @@ export function RoomScreen(p: Props) {
           enabled={phase === 'running' && !chat}
           onPlace={onPlace}
           onTalk={phase === 'running' || phase === 'won' ? onTalk : undefined}
+          hero={p.hero}
           decor={p.room === 'bedroom' ? p.decor : undefined}
         />
 

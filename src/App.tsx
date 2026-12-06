@@ -15,13 +15,15 @@ import {
 import { ROOM_ORDER, type Level, type RoomId } from './game/rooms';
 import { loadDecor, saveDecor, type BedroomTheme, type DecorByTheme } from './game/decor';
 import { RoomScreen } from './screens/RoomScreen';
-import { Dance, Home, House, Rewards } from './screens/Simple';
+import { ChooseHero, Dance, Home, House, Rewards } from './screens/Simple';
+import { loadHero, saveHero, type Hero } from './game/hero';
 import { Dress } from './screens/Dress';
 import { Tatsu } from './games/Tatsu';
 import { Koro } from './games/Koro';
 
 type Screen =
   | { name: 'home' }
+  | { name: 'hero' }
   | { name: 'house' }
   | { name: 'room'; room: RoomId }
   | { name: 'dance' }
@@ -53,6 +55,7 @@ export function App() {
   const [lightsOn, setLightsOn] = useState(true);
   const [theme, setTheme] = useState<BedroomTheme>(loadTheme);
   const [decor, setDecor] = useState<DecorByTheme>(loadDecor);
+  const [hero, setHero] = useState<Hero | null>(loadHero);
   const celebrateTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => saveProgress(progress), [progress]);
@@ -107,11 +110,24 @@ export function App() {
       return (
         <Home
           started={hasStarted(progress)}
-          onStart={() => go({ name: 'house' })}
+          onStart={() => go({ name: hero ? 'house' : 'hero' })}
           onRestart={() => {
             setProgress(emptyProgress());
+            // A fresh day: choose who to play as again.
+            go({ name: 'hero' });
+          }}
+        />
+      );
+    case 'hero':
+      return (
+        <ChooseHero
+          current={hero}
+          onPick={(h) => {
+            setHero(h);
+            saveHero(h);
             go({ name: 'house' });
           }}
+          onBack={() => go({ name: 'home' })}
         />
       );
     case 'house':
@@ -133,6 +149,7 @@ export function App() {
           theme={theme}
           decor={decor[theme]}
           lightsOn={lightsOn}
+          hero={hero ?? 'boy'}
           onToggleLights={() => setLightsOn((v) => !v)}
           onCleared={onCleared}
           onHouse={() => go({ name: 'house' })}

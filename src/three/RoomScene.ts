@@ -6,6 +6,9 @@ import { canvasTexture, isShared } from './kit';
 import { heightRange, heightUnder, makeHeightField, type HeightField } from './heightField';
 import { makeDecor } from './decor';
 import { isSpeaker, type SpeakerId } from '../game/talk';
+import type { Hero } from '../game/hero';
+import { HeroRig } from './hero';
+import { findPath, isOpen, makeWalkGrid, nearestOpen, type WalkGrid } from './walk';
 import { BEDROOM_SLOTS, MAX_DECOR, SLOT_CLEARANCE, decorName, findSpot, sameDecor, type DecorKind, type DecorPiece } from '../game/decor';
 
 export interface RoomSceneOpts {
@@ -27,6 +30,8 @@ export interface RoomSceneOpts {
   onDecorNote?: (text: string) => void;
   /** Someone in the room was tapped: they have something to say. */
   onTalk?: (speaker: SpeakerId) => void;
+  /** The player's own character, who walks over to fetch things and carries them home. */
+  hero?: Hero;
 }
 
 /** One decoration in the room. */
@@ -107,6 +112,12 @@ function contactTexture() {
   return contactTex;
 }
 
+/** Turns `from` toward `to` (radians) by at most `rate`, the short way round. */
+function turnToward(from: number, to: number, rate: number) {
+  const d = ((((to - from + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+  return from + Math.max(-rate, Math.min(rate, d));
+}
+
 function disposeTree(root: THREE.Object3D) {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -163,6 +174,21 @@ export class RoomScene {
   private onDecorChange?: (pieces: DecorPiece[]) => void;
   private onDecorNote?: (text: string) => void;
   private onTalk?: (speaker: SpeakerId) => void;
+  private hero: {
+    rig: HeroRig;
+    x: number;
+    z: number;
+    yaw: number;
+    path: [number, number][];
+    /** What they are heading for (a carried thing or a ring just filled) and where they stand for it. */
+    goal: [number, number] | null;
+    stand: [number, number] | null;
+    repathIn: number;
+    /** A ring to go and look at after putting something back, then a cheer. */
+    visit: [number, number] | null;
+    cheer: number;
+  } | null = null;
+  private walk: { grid: WalkGrid; from: HeightField } | null = null;
   /** Where the pointer last pointed while carrying a decoration: the drop target. */
   private dropAt: [number, number] | null = null;
   private dpress: { id: string; isNew: boolean; from: DecorPiece | null; moved: boolean; x: number; y: number; outside: boolean } | null = null;
@@ -219,6 +245,7 @@ export class RoomScene {
     if (opts.room === 'bedroom') for (const p of opts.decor ?? []) this.addDecor(p, true);
     this.measureWithDecor();
     this.addItems(opts.room, opts.items ?? ROOMS[opts.room].items, opts.placed);
+    if (opts.hero && !this.decorEdit) this.addHero(opts.hero);
     this.applyLight();
 
     canvas.addEventListener('pointerdown', this.onDown);
@@ -741,6 +768,7 @@ export class RoomScene {
     if (this.selected === id) this.selected = null;
     if (!rt) return;
     this.toPlaced(rt);
+    if (this.hero) this.hero.visit = [rt.def.slot[0], rt.def.slot[2]];
     rt.outer.scale.setScalar(1.25);
     this.burst(new THREE.Vector3(...rt.def.slot));
     this.renderer.domElement.style.cursor = 'default';
@@ -756,6 +784,103 @@ export class RoomScene {
       this.sparks.push({ mesh: m, vel: new THREE.Vector3(Math.cos(a) * 1.4, 1.6 + (i % 3) * 0.4, Math.sin(a) * 1.4), life: 0.7 });
       this.scene.add(m);
     }
+  }
+
+  /* ---------- the player's character ---------- */
+
+  /** Open floor for a child to walk on, remade whenever the furniture is measured again. */
+  private walkGrid(): WalkGrid {
+    if (!this.walk || this.walk.from !== this.heights) this.walk = { grid: makeWalkGrid(this.heights, 0.17, 0.25), from: this.heights };
+    return this.walk.grid;
+  }
+
+  /** The hero starts near the front of the room, on open floor, clear of the mess. */
+  private addHero(kind: Hero) {
+    const grid = this.walkGrid();
+    const floorItems = [...this.items.values()].filter((r) => r.state === 'floor');
+    const clear = (x: number, z: number) =>
+      isOpen(grid, x, z) && floorItems.every((r) => Math.hypot(r.floor.pos.x - x, r.floor.pos.z - z) > r.radius + 0.3);
+    const [x, z] = findSpot(0.4, HALF_D - 0.55, clear, 4, 0.1) ?? nearestOpen(grid, 0, HALF_D - 0.55, 6) ?? [0, HALF_D - 0.5];
+    const rig = new HeroRig(kind);
+    rig.obj.position.set(x, 0, z);
+    this.scene.add(rig.obj);
+    this.hero = { rig, x, z, yaw: 0, path: [], goal: null, stand: null, repathIn: 0, visit: null, cheer: 0 };
+  }
+
+  /** Stepping on things on the floor costs extra, so the hero walks round the mess where it can. */
+  private messCost = (x: number, z: number) => {
+    for (const r of this.items.values())
+      if (r.state === 'floor' && Math.hypot(r.floor.pos.x - x, r.floor.pos.z - z) < r.radius + 0.12) return 4;
+    return 0;
+  };
+
+  private updateHero(dt: number) {
+    const h = this.hero;
+    if (!h) return;
+    const grid = this.walkGrid();
+    let held: ItemRt | undefined;
+    for (const r of this.items.values()) if (r.state === 'held') held = r;
+
+    // Heading for: the thing in hand (following it as it is carried), else a ring just filled.
+    let goal: [number, number] | null = null;
+    let near = 0.3;
+    if (held) {
+      goal = [held.outer.position.x, held.outer.position.z];
+      near = 0.2 + held.radius;
+      h.visit = null;
+    } else if (h.visit) {
+      goal = h.visit;
+      near = 0.45;
+    }
+
+    h.repathIn -= dt;
+    if (!goal) {
+      h.goal = h.stand = null;
+      h.path = [];
+    } else if (!h.goal || Math.hypot(goal[0] - h.goal[0], goal[1] - h.goal[1]) > 0.2 || h.repathIn <= 0) {
+      h.goal = goal;
+      h.repathIn = 0.5;
+      h.stand = nearestOpen(grid, goal[0], goal[1], 4);
+      const there = Math.hypot(goal[0] - h.x, goal[1] - h.z) <= near;
+      h.path = !h.stand || there ? [] : findPath(grid, h.x, h.z, h.stand[0], h.stand[1], this.messCost) ?? [];
+    }
+
+    // Walk the path; a little quicker over longer stretches, like a child hurrying.
+    let speed = 0;
+    if (h.path.length) {
+      const [tx, tz] = h.path[0];
+      const dx = tx - h.x;
+      const dz = tz - h.z;
+      const d = Math.hypot(dx, dz);
+      const left = d + h.path.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - h.path[i][0], p[1] - h.path[i][1]), 0);
+      speed = Math.min(2.8, 1.4 + left * 0.5);
+      const step = speed * dt;
+      if (d <= step) {
+        h.x = tx;
+        h.z = tz;
+        h.path.shift();
+      } else {
+        h.x += (dx / d) * step;
+        h.z += (dz / d) * step;
+      }
+      h.yaw = turnToward(h.yaw, Math.atan2(dx, dz), dt * 12);
+      if (h.goal && Math.hypot(h.goal[0] - h.x, h.goal[1] - h.z) <= near) h.path = [];
+    } else if (h.goal) {
+      h.yaw = turnToward(h.yaw, Math.atan2(h.goal[0] - h.x, h.goal[1] - h.z), dt * 8);
+      // Arrived at a ring: a hop of joy, then on with the day.
+      if (h.visit && !held) {
+        h.visit = null;
+        h.cheer = 1;
+      }
+    } else {
+      // Nothing to do: turn to face the player.
+      h.yaw = turnToward(h.yaw, this.view === 'side' ? SIDE_CAMERA[this.roomId] * (Math.PI / 2) : 0, dt * 3);
+    }
+    h.cheer = Math.max(0, h.cheer - dt * 1.6);
+
+    h.rig.obj.position.set(h.x, 0, h.z);
+    h.rig.obj.rotation.y = h.yaw;
+    h.rig.animate(this.time, dt, { speed, carrying: !!held, cheer: h.cheer > 0 ? 1 - h.cheer : 0 });
   }
 
   /* ---------- frame ---------- */
@@ -783,6 +908,7 @@ export class RoomScene {
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     this.time += dt;
+    this.updateHero(dt);
 
     const want = this.lightsOn ? 0 : 1;
     if (this.dark !== want) {

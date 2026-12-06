@@ -1,4 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
+import { HEROES, type Hero } from '../game/hero';
+import { heroThumbs } from '../three/thumbs';
 import { LEVELS, LEVEL_ITEMS, ROOMS, ROOM_ORDER, describeLimit, type Level, type RoomId } from '../game/rooms';
 import { isLevelDone, isLevelOpen, isRewardPlayable, isRoomDone, levelStars, nextGoal, type Progress, type RewardId } from '../game/progress';
 import { DressArt, HouseArt, KoroArt, PuppyArt, RoomArt, TatsuArt } from '../ui/art';
@@ -27,6 +29,42 @@ export function Home({ started, onStart, onRestart }: { started: boolean; onStar
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+/* ---------- Choose your hero ---------- */
+
+/** Before the day starts: play as a boy or a girl. */
+export function ChooseHero({ current, onPick, onBack }: { current: Hero | null; onPick: (h: Hero) => void; onBack: () => void }) {
+  const pics = useMemo(() => heroThumbs(), []);
+  return (
+    <div className="screen choose-hero">
+      <header className="bar">
+        <button className="btn ghost" onClick={onBack} aria-label="Back to the start">
+          <span aria-hidden>←</span> <span className="back-label">Back</span>
+        </button>
+        <h1 className="bar-title">
+          <span className="title-text">Who’s tidying today?</span>
+        </h1>
+        <div className="bar-actions" />
+      </header>
+      <div className="hero-cards" role="radiogroup" aria-label="Your character">
+        {HEROES.map((h) => (
+          <button
+            key={h.id}
+            role="radio"
+            aria-checked={current === h.id}
+            className={`hero-card ${current === h.id ? 'on' : ''}`}
+            onClick={() => onPick(h.id)}
+            autoFocus={current ? current === h.id : h.id === 'boy'}
+          >
+            {pics.get(h.id) ? <img src={pics.get(h.id)} alt="" draggable={false} /> : <span className="hero-ph" aria-hidden />}
+            <span className="hero-label">{h.label}</span>
+          </button>
+        ))}
+      </div>
+      <p className="hero-tip">They’ll walk over and carry things home while you tidy.</p>
     </div>
   );
 }

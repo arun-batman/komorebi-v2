@@ -4,6 +4,7 @@ import { ROOMS, type ItemDef, type RoomId } from '../game/rooms';
 import type { BedroomTheme } from '../three/furniture';
 import { RoomScene } from '../three/RoomScene';
 import type { SpeakerId } from '../game/talk';
+import type { Hero } from '../game/hero';
 
 interface Props {
   room: RoomId;
@@ -22,6 +23,8 @@ interface Props {
   onDecorNote?: (text: string) => void;
   /** Someone in the room was tapped. */
   onTalk?: (speaker: SpeakerId) => void;
+  /** The player's character (the tidy-up game only). */
+  hero?: Hero;
   /** Gives the screen the live scene, e.g. to start dragging a piece from the tray. */
   apiRef?: MutableRefObject<RoomScene | null>;
 }
@@ -33,7 +36,7 @@ declare global {
 }
 
 /** The one 3D room. House cleanup and Dress the bedroom both render through this. */
-export function RoomStage({ room, theme, items, placed, lightsOn, enabled = true, onPlace, decor, decorEdit = false, onDecorChange, onDecorNote, onTalk, apiRef }: Props) {
+export function RoomStage({ room, theme, items, placed, lightsOn, enabled = true, onPlace, decor, decorEdit = false, onDecorChange, onDecorNote, onTalk, hero, apiRef }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<RoomScene | null>(null);
   const placeRef = useRef(onPlace);
@@ -71,6 +74,7 @@ export function RoomStage({ room, theme, items, placed, lightsOn, enabled = true
       onDecorChange: (pieces) => decorRef.current?.(pieces),
       onDecorNote: (text) => noteRef.current?.(text),
       onTalk: (who) => talkRef.current?.(who),
+      hero,
     });
     scene.current = s;
     if (apiRef) apiRef.current = s;
@@ -80,7 +84,7 @@ export function RoomStage({ room, theme, items, placed, lightsOn, enabled = true
       scene.current = null;
       if (apiRef) apiRef.current = null;
     };
-  }, [room, theme, itemsKey, decorEdit, apiRef]);
+  }, [room, theme, itemsKey, decorEdit, hero, apiRef]);
 
   useEffect(() => {
     if (decor) scene.current?.setDecor(decor);

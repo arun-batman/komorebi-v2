@@ -11,7 +11,7 @@ import { at, canvasTexture, capsule, cyl, mat, rbox, sharedMat, sph, torus } fro
 /** Advances one character's idle animation; `t` is seconds since the room opened. */
 export type Actor = (t: number) => void;
 
-const SKIN = '#f6cfae';
+export const SKIN = '#f6cfae';
 const INK = '#3b3340';
 const BLUSH = '#ff9fa6';
 
@@ -53,6 +53,14 @@ export interface PersonLook {
   bun?: boolean;
   apron?: string;
   glasses?: boolean;
+  /** Shorts or a dress: bare lower legs. */
+  bareLegs?: boolean;
+  /** A skirt flaring from the waist, in this colour. */
+  skirt?: string;
+  /** A peaked cap, in this colour. */
+  cap?: string;
+  /** Two pigtails tied with ribbons of this colour. */
+  pigtails?: string;
 }
 
 const HIP_Y = 0.8;
@@ -81,8 +89,9 @@ export function person(look: PersonLook): Person {
   const shoe = look.shoes ?? '#5b4a44';
 
   const foot = () => at(sph(0.07, shoe, 1, 0.6, 1.5), 0, -0.01, 0.04);
-  const legL = limb(0.07, THIGH, SHIN, look.bottom, look.bottom, foot());
-  const legR = limb(0.07, THIGH, SHIN, look.bottom, look.bottom, foot());
+  const shin = look.bareLegs ? SKIN : look.bottom;
+  const legL = limb(0.07, THIGH, SHIN, look.bottom, shin, foot());
+  const legR = limb(0.07, THIGH, SHIN, look.bottom, shin, foot());
   legL.upper.position.set(-0.09, HIP_Y, 0);
   legR.upper.position.set(0.09, HIP_Y, 0);
   root.add(legL.upper, legR.upper);
@@ -96,6 +105,7 @@ export function person(look: PersonLook): Person {
   body.scale.z = 0.78;
   const shoulders = at(sph(0.165, look.top, 1.25, 0.55, 0.8), 0, 0.48, 0);
   torso.add(hips, body, shoulders);
+  if (look.skirt) torso.add(at(cyl(0.17, 0.3, 0.34, look.skirt, 24), 0, -0.24, 0));
   if (look.apron) {
     const apron = at(rbox(0.26, 0.5, 0.02, look.apron, 0.01), 0, -0.04, 0.135);
     const strap = at(torus(0.1, 0.012, look.apron, Math.PI), 0, 0.46, 0.06);
@@ -119,6 +129,21 @@ export function person(look: PersonLook): Person {
   head.add(hair, at(sph(0.1, look.hair, 1.4, 0.45, 0.7), 0, 0.26, 0.07));
   if (look.long) head.add(at(sph(0.15, look.hair, 1.05, 1.25, 0.7), 0, 0.06, -0.06));
   if (look.bun) head.add(at(sph(0.07, look.hair), 0, 0.33, -0.05));
+  if (look.pigtails) {
+    for (const s of [-1, 1]) {
+      const tail = at(sph(0.06, look.hair, 0.8, 1.5, 0.8), s * 0.19, 0.08, -0.04);
+      tail.rotation.z = s * 0.35;
+      head.add(tail, at(sph(0.035, look.pigtails, 1.4, 0.8, 0.8), s * 0.16, 0.18, -0.03));
+    }
+  }
+  if (look.cap) {
+    // Sits above the eyebrows: a domed crown, a peak over the fringe and a button on top.
+    const crown = at(sph(0.162, look.cap, 1.02, 0.62, 1.02), 0, 0.235, -0.015);
+    const peak = at(cyl(0.1, 0.1, 0.018, look.cap, 20), 0, 0.235, 0.135);
+    peak.scale.z = 0.75;
+    peak.rotation.x = 0.12;
+    head.add(crown, peak, at(sph(0.02, '#ffffff'), 0, 0.335, -0.01));
+  }
   const eyes = [-0.055, 0.055].map((x) => at(sph(0.019, INK, 1, 1.25, 0.6), x, 0.15, 0.137));
   head.add(...eyes);
   for (const x of [-0.09, 0.09]) head.add(at(sph(0.026, BLUSH, 1.3, 0.8, 0.4), x, 0.1, 0.125));
@@ -139,7 +164,7 @@ export function person(look: PersonLook): Person {
 }
 
 /** Blinks every few seconds; `seed` keeps everyone from blinking at once. */
-function blink(p: Person, t: number, seed: number) {
+export function blink(p: Person, t: number, seed: number) {
   const ph = (t + seed) % 4.2;
   const s = ph < 0.12 ? 0.15 : 1;
   for (const e of p.eyes) e.scale.y = 1.25 * s;
