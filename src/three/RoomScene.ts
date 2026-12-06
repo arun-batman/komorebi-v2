@@ -33,6 +33,9 @@ interface ItemRt {
   tScale: number;
   /** Half the item's width on the floor: how far its footprint reaches. */
   radius: number;
+  /** The item's own size and centre, unrotated: its contact shadow follows this footprint. */
+  size: THREE.Vector3;
+  center: THREE.Vector3;
   /** Held over its own ring: free to settle onto (or into) its shelf. */
   snapped: boolean;
   /** Soft dark patch on whatever the item rests on, so it reads as touching it. */
@@ -64,8 +67,10 @@ function contactTexture() {
   if (!contactTex) {
     contactTex = canvasTexture(128, (ctx, s) => {
       const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-      g.addColorStop(0, 'rgba(60,35,20,0.85)');
-      g.addColorStop(0.45, 'rgba(60,35,20,0.45)');
+      // Darkest right under the item, fading out just past its edge (the plane is ~1.3× the footprint).
+      g.addColorStop(0, 'rgba(60,35,20,0.7)');
+      g.addColorStop(0.6, 'rgba(60,35,20,0.55)');
+      g.addColorStop(0.8, 'rgba(60,35,20,0.18)');
       g.addColorStop(1, 'rgba(60,35,20,0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, s, s);
@@ -206,12 +211,16 @@ export class RoomScene {
 
       const m = mess[i];
       const wall = def.orient === 'wall';
-      // Wall items and the umbrella lie flat when they're left on the floor.
-      const rx = wall || def.kind === 'umbrella' ? -Math.PI / 2 : m.tilt;
-      const rz = wall ? 0 : m.tilt * 0.6;
+      // Wall items and the umbrella lie flat when they're left on the floor; everything else
+      // stands on its own base, so it sits on the floor rather than teetering on an edge.
+      const rx = wall || def.kind === 'umbrella' ? -Math.PI / 2 : 0;
+      const rz = 0;
       pose.rotation.set(rx, 0, rz);
       pose.updateMatrixWorld(true);
+      // Measure the item itself, not its big invisible pick sphere, or it would hover over the floor.
+      inner.remove(pick);
       const lifted = new THREE.Box3().setFromObject(pose);
+      inner.add(pick);
       const y = -lifted.min.y + 0.002;
       const rt: ItemRt = {
         def,
@@ -226,6 +235,8 @@ export class RoomScene {
         tRz: 0,
         tScale: 1,
         radius: Math.max(0.1, Math.max(size.x, size.z) / 2),
+        size,
+        center,
         snapped: false,
         contact: new THREE.Mesh(
           new THREE.PlaneGeometry(1, 1),
@@ -741,10 +752,22 @@ export class RoomScene {
     const base = onSlot ? rt.def.slot[1] : heightUnder(this.heights, o.x, o.z, 0.04);
     const lift = Math.max(0, o.y - base);
     const t = Math.min(1, lift / 1.1);
-    const size = rt.radius * 2.3 * rt.outer.scale.x * (1 + t * 0.6);
-    c.position.set(o.x, base + 0.006, o.z);
-    c.scale.set(size, size, 1);
-    (c.material as THREE.MeshBasicMaterial).opacity = (1 - t * 0.75) * (1 - this.dark * 0.6);
+    // Shaped like the item's own footprint (a long car gets a long shadow), turned with it,
+    // and sitting under the middle of the item rather than under its pivot.
+    const flat = Math.abs(rt.inner.rotation.x) > 0.7;
+    const s = rt.outer.scale.x;
+    const fw = rt.size.x * s;
+    const fd = (flat ? rt.size.y : rt.size.z) * s;
+    const ox = rt.center.x * s;
+    const oz = (flat ? -rt.center.y : rt.center.z) * s;
+    const yaw = rt.outer.rotation.y;
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const grow = 1.3 + t * 0.5;
+    c.position.set(o.x + ox * cos + oz * sin, base + 0.006, o.z - ox * sin + oz * cos);
+    c.rotation.set(-Math.PI / 2, 0, yaw);
+    c.scale.set(fw * grow + 0.04, fd * grow + 0.04, 1);
+    (c.material as THREE.MeshBasicMaterial).opacity = (1 - t * 0.8) * (1 - this.dark * 0.6);
   }
 
   private updateTag(focus: string | null) {
