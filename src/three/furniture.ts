@@ -1,0 +1,559 @@
+import * as THREE from 'three';
+import { HALF_D, HALF_W, ROOM_H, type RoomId } from '../game/rooms';
+import { at, canvasTexture, cyl, group, mat, plane, rbox, sph, torus } from './kit';
+
+export type BedroomTheme = 'classic' | 'princess' | 'space';
+
+export interface RoomBuild {
+  root: THREE.Group;
+  /** Glow-in-the-dark sticker materials. */
+  glow: THREE.MeshStandardMaterial[];
+  /** Holiday light bulbs, each with a twinkle phase. */
+  bulbs: { m: THREE.MeshStandardMaterial; phase: number }[];
+  /** Lantern/lamp shades that light up after dark. */
+  lamps: THREE.MeshStandardMaterial[];
+  lampLights: THREE.PointLight[];
+  /** Window glass: day sky vs night sky. */
+  sky: THREE.MeshStandardMaterial[];
+}
+
+const WOOD = '#c99a6b';
+const WOOD_LIGHT = '#e3c196';
+const WOOD_DARK = '#9b6d47';
+const INK = '#3b3340';
+
+function newBuild(): RoomBuild {
+  return { root: new THREE.Group(), glow: [], bulbs: [], lamps: [], lampLights: [], sky: [] };
+}
+
+/* ---------- textures ---------- */
+
+function planks(base: string, line: string) {
+  return canvasTexture(512, (ctx, s) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, s, s);
+    const rows = 8;
+    for (let r = 0; r < rows; r++) {
+      const y = (r * s) / rows;
+      ctx.fillStyle = r % 2 ? 'rgba(255,255,255,0.06)' : 'rgba(120,70,30,0.05)';
+      ctx.fillRect(0, y, s, s / rows);
+      ctx.fillStyle = line;
+      ctx.fillRect(0, y, s, 2);
+      const off = (r * 137) % s;
+      ctx.fillRect(off, y, 2, s / rows);
+      ctx.fillRect((off + s / 2) % s, y, 2, s / rows);
+    }
+  }, [2, 1.5]);
+}
+
+function tatami() {
+  return canvasTexture(512, (ctx, s) => {
+    ctx.fillStyle = '#d9d79a';
+    ctx.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 4) {
+      ctx.fillStyle = y % 8 ? 'rgba(140,140,60,0.10)' : 'rgba(255,255,220,0.12)';
+      ctx.fillRect(0, y, s, 2);
+    }
+    ctx.fillStyle = '#5d7a4e';
+    // Two mats per tile, with cloth borders.
+    ctx.fillRect(0, 0, s, 14);
+    ctx.fillRect(0, s / 2 - 7, s, 14);
+    ctx.fillRect(0, 0, 14, s);
+    ctx.fillRect(s / 2 - 7, s / 2, 14, s / 2);
+  }, [2, 1.5]);
+}
+
+function tiles(a: string, b: string) {
+  return canvasTexture(256, (ctx, s) => {
+    const n = 4;
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) {
+        ctx.fillStyle = (i + j) % 2 ? a : b;
+        ctx.fillRect((i * s) / n, (j * s) / n, s / n, s / n);
+      }
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i <= n; i++) {
+      ctx.beginPath();
+      ctx.moveTo((i * s) / n, 0);
+      ctx.lineTo((i * s) / n, s);
+      ctx.moveTo(0, (i * s) / n);
+      ctx.lineTo(s, (i * s) / n);
+      ctx.stroke();
+    }
+  }, [4, 3]);
+}
+
+function stone() {
+  return canvasTexture(256, (ctx, s) => {
+    ctx.fillStyle = '#d8d2c8';
+    ctx.fillRect(0, 0, s, s);
+    ctx.strokeStyle = '#bdb5a8';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 4; j++) {
+        const x = i * 64 + (j % 2) * 32;
+        ctx.strokeRect(x + 3, j * 64 + 3, 58, 58);
+      }
+    }
+  }, [3, 1]);
+}
+
+function shoji() {
+  return canvasTexture(256, (ctx, s) => {
+    ctx.fillStyle = '#fffaf0';
+    ctx.fillRect(0, 0, s, s);
+    ctx.fillStyle = '#b98a5c';
+    for (let i = 0; i <= 4; i++) ctx.fillRect((i * s) / 4 - 4, 0, 8, s);
+    for (let j = 0; j <= 4; j++) ctx.fillRect(0, (j * s) / 4 - 4, s, 8);
+  });
+}
+
+/* ---------- shell ---------- */
+
+interface ShellOpts {
+  wall: string;
+  accentWall?: string;
+  floor: THREE.Texture;
+  trim?: string;
+}
+
+function shell(b: RoomBuild, o: ShellOpts) {
+  const T = 0.14;
+  const trim = o.trim ?? WOOD;
+  const slab = at(rbox(HALF_W * 2 + T * 2, 0.16, HALF_D * 2 + T, '#d8b893', 0.05), 0, -0.16, -T / 2);
+  const floorMat = new THREE.MeshStandardMaterial({ map: o.floor, roughness: 0.85 });
+  const floor = plane(HALF_W * 2, HALF_D * 2, floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = 0.002;
+  const back = at(rbox(HALF_W * 2 + T * 2, ROOM_H, T, o.accentWall ?? o.wall, 0.05), 0, 0, -HALF_D - T / 2);
+  const left = at(rbox(T, ROOM_H, HALF_D * 2, o.wall, 0.05), -HALF_W - T / 2, 0, 0);
+  const right = at(rbox(T, ROOM_H, HALF_D * 2, o.wall, 0.05), HALF_W + T / 2, 0, 0);
+  for (const w of [back, left, right]) w.castShadow = false;
+  // Baseboards and a top rail make the cutaway read as finished.
+  const bb = at(rbox(HALF_W * 2, 0.12, 0.05, trim, 0.02), 0, 0, -HALF_D + 0.02);
+  const bl = at(rbox(0.05, 0.12, HALF_D * 2, trim, 0.02), -HALF_W + 0.02, 0, 0);
+  const br = at(rbox(0.05, 0.12, HALF_D * 2, trim, 0.02), HALF_W - 0.02, 0, 0);
+  const rail = at(rbox(HALF_W * 2 + T * 2, 0.1, T + 0.04, trim, 0.04), 0, ROOM_H - 0.04, -HALF_D - T / 2);
+  const railL = at(rbox(T + 0.04, 0.1, HALF_D * 2, trim, 0.04), -HALF_W - T / 2, ROOM_H - 0.04, 0);
+  const railR = at(rbox(T + 0.04, 0.1, HALF_D * 2, trim, 0.04), HALF_W + T / 2, ROOM_H - 0.04, 0);
+  b.root.add(slab, floor, back, left, right, bb, bl, br, rail, railL, railR);
+}
+
+function windowOnBack(b: RoomBuild, x: number, y: number, w: number, h: number, curtain?: string) {
+  const sky = new THREE.MeshStandardMaterial({ color: '#bfe6ff', emissive: '#bfe6ff', emissiveIntensity: 0.35, roughness: 0.3 });
+  b.sky.push(sky);
+  const frame = at(rbox(w + 0.16, h + 0.16, 0.08, '#ffffff', 0.04), x, y - 0.08, -HALF_D + 0.02);
+  const glass = at(rbox(w, h, 0.09, sky, 0.02), x, y, -HALF_D + 0.02);
+  const mullV = at(rbox(0.05, h, 0.1, '#ffffff', 0.02), x, y, -HALF_D + 0.03);
+  const mullH = at(rbox(w, 0.05, 0.1, '#ffffff', 0.02), x, y + h / 2 - 0.025, -HALF_D + 0.03);
+  const sill = at(rbox(w + 0.3, 0.06, 0.2, '#ffffff', 0.03), x, y - 0.1, -HALF_D + 0.1);
+  b.root.add(frame, glass, mullV, mullH, sill);
+  if (curtain) {
+    const cl = at(rbox(0.32, h + 0.35, 0.08, curtain, 0.04), x - w / 2 - 0.1, y - 0.15, -HALF_D + 0.12);
+    const cr = at(rbox(0.32, h + 0.35, 0.08, curtain, 0.04), x + w / 2 + 0.1, y - 0.15, -HALF_D + 0.12);
+    const rod = at(rbox(w + 1.0, 0.04, 0.04, WOOD_DARK, 0.02), x, y + h + 0.22, -HALF_D + 0.14);
+    b.root.add(cl, cr, rod);
+  }
+}
+
+function andon(b: RoomBuild, x: number, z: number) {
+  const shade = mat('#fff1d0', { emissive: '#ffcf7a', emissiveIntensity: 0.15 }, true);
+  b.lamps.push(shade);
+  const base = at(rbox(0.5, 0.08, 0.5, WOOD_DARK, 0.03), x, 0, z);
+  const body = at(rbox(0.42, 0.72, 0.42, shade, 0.05), x, 0.1, z);
+  const posts = [-1, 1].flatMap((i) => [-1, 1].map((k) => at(rbox(0.05, 0.86, 0.05, WOOD_DARK, 0.02), x + i * 0.22, 0.02, z + k * 0.22)));
+  const cap = at(rbox(0.52, 0.05, 0.52, WOOD_DARK, 0.02), x, 0.86, z);
+  const light = new THREE.PointLight('#ffc875', 0, 4.5, 1.6);
+  light.position.set(x, 0.55, z);
+  b.lampLights.push(light);
+  b.root.add(base, body, ...posts, cap, light);
+}
+
+function rugRound(b: RoomBuild, x: number, z: number, r: number, c: string, ring: string) {
+  const outer = at(cyl(r, r, 0.02, ring, 48), x, 0.003, z);
+  const inner = at(cyl(r - 0.18, r - 0.18, 0.022, c, 48), x, 0.003, z);
+  outer.castShadow = inner.castShadow = false;
+  b.root.add(outer, inner);
+}
+
+function rugRect(b: RoomBuild, x: number, z: number, w: number, d: number, c: string, border: string) {
+  const outer = at(rbox(w, 0.02, d, border, 0.01), x, 0.003, z);
+  const inner = at(rbox(w - 0.24, 0.022, d - 0.24, c, 0.01), x, 0.003, z);
+  outer.castShadow = inner.castShadow = false;
+  b.root.add(outer, inner);
+}
+
+function frameArt(b: RoomBuild, x: number, y: number, w: number, h: number, fill: string, art: (g: THREE.Group) => void) {
+  const g = group(at(rbox(w, h, 0.05, WOOD_LIGHT, 0.02), 0, 0, 0), at(rbox(w - 0.1, h - 0.1, 0.055, fill, 0.01), 0, 0.05, 0.003));
+  art(g);
+  g.position.set(x, y, -HALF_D + 0.03);
+  b.root.add(g);
+}
+
+/* ---------- bedroom ---------- */
+
+function starShape(r: number) {
+  const s = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 ? r * 0.45 : r;
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    const px = Math.cos(a) * rad;
+    const py = Math.sin(a) * rad;
+    if (i) s.lineTo(px, py);
+    else s.moveTo(px, py);
+  }
+  s.closePath();
+  return new THREE.ExtrudeGeometry(s, { depth: 0.015, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.006, bevelSegments: 2 });
+}
+
+function stickers(b: RoomBuild) {
+  const glow = new THREE.MeshStandardMaterial({ color: '#f2ffe4', emissive: '#b8ff9c', emissiveIntensity: 0.05, roughness: 0.6 });
+  const glow2 = new THREE.MeshStandardMaterial({ color: '#fff6d8', emissive: '#c6f7ff', emissiveIntensity: 0.05, roughness: 0.6 });
+  b.glow.push(glow, glow2);
+  const starsBack: [number, number, number][] = [
+    [-3.3, 2.35, 0.13], [-2.6, 2.6, 0.09], [-1.9, 2.25, 0.11], [-1.0, 2.62, 0.08], [1.5, 2.6, 0.1], [2.2, 2.3, 0.08],
+    [3.0, 2.55, 0.12], [3.6, 2.2, 0.07], [-0.4, 2.75, 0.07], [1.0, 2.25, 0.07],
+  ];
+  for (const [x, y, r] of starsBack) {
+    const m = new THREE.Mesh(starShape(r), x > 0 ? glow2 : glow);
+    m.position.set(x, y, -HALF_D + 0.01);
+    m.rotation.z = x * 0.7;
+    b.root.add(m);
+  }
+  const starsLeft: [number, number, number][] = [[-2.0, 2.4, 0.1], [-0.8, 2.65, 0.08], [0.4, 2.3, 0.11], [1.6, 2.55, 0.09], [2.5, 2.2, 0.07]];
+  for (const [z, y, r] of starsLeft) {
+    const m = new THREE.Mesh(starShape(r), glow);
+    m.position.set(-HALF_W + 0.01, y, z);
+    m.rotation.y = Math.PI / 2;
+    b.root.add(m);
+  }
+  const planet = (x: number, y: number, z: number, r: number, ry: number, ringed: boolean) => {
+    const g = new THREE.Group();
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 32), glow);
+    g.add(disc);
+    if (ringed) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r * 1.3, r * 1.55, 40), glow2);
+      ring.scale.y = 0.35;
+      ring.rotation.z = 0.35;
+      ring.position.z = 0.004;
+      g.add(ring);
+    }
+    const crater = new THREE.Mesh(new THREE.CircleGeometry(r * 0.25, 20), glow2);
+    crater.position.set(r * 0.3, r * 0.25, 0.003);
+    g.add(crater);
+    g.position.set(x, y, z);
+    g.rotation.y = ry;
+    b.root.add(g);
+  };
+  planet(-2.25, 2.55, -HALF_D + 0.012, 0.2, 0, true);
+  planet(2.6, 2.65, -HALF_D + 0.012, 0.15, 0, false);
+  planet(-HALF_W + 0.012, 2.4, -1.4, 0.18, Math.PI / 2, true);
+  planet(-HALF_W + 0.012, 2.6, 1.1, 0.12, Math.PI / 2, false);
+}
+
+function holidayLights(b: RoomBuild) {
+  const pts: THREE.Vector3[] = [];
+  const y = ROOM_H - 0.28;
+  // Left wall, front to back, then across the back wall.
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    const z = 2.6 - t * 5.5;
+    pts.push(new THREE.Vector3(-HALF_W + 0.06, y - Math.sin(t * Math.PI * 3) ** 2 * 0.16, z));
+  }
+  for (let i = 1; i <= 16; i++) {
+    const t = i / 16;
+    const x = -HALF_W + 0.1 + t * (HALF_W * 2 - 0.2);
+    pts.push(new THREE.Vector3(x, y - Math.sin(t * Math.PI * 4) ** 2 * 0.2, -HALF_D + 0.06));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 160, 0.008, 6), mat('#3f6b45'));
+  b.root.add(wire);
+  const colors = ['#ff5d5d', '#ffd35c', '#5fe08a', '#5fb8ff', '#ff8ad8'];
+  const n = 30;
+  for (let i = 0; i < n; i++) {
+    const p = curve.getPointAt((i + 0.5) / n);
+    const c = colors[i % colors.length];
+    const m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.9, roughness: 0.3 });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 10), m);
+    bulb.scale.y = 1.35;
+    bulb.position.copy(p).add(new THREE.Vector3(0, -0.04, 0));
+    b.bulbs.push({ m, phase: i * 1.7 });
+    b.root.add(bulb);
+  }
+  for (const [x, z, c] of [[-1.5, -2.6, '#ff8ad8'], [2.0, -2.6, '#ffd35c'], [-3.6, 0.6, '#5fb8ff']] as const) {
+    const l = new THREE.PointLight(c, 0, 3, 1.8);
+    l.position.set(x, y - 0.2, z);
+    b.lampLights.push(l);
+    b.root.add(l);
+  }
+}
+
+function buildBedroom(b: RoomBuild, theme: BedroomTheme) {
+  const t = {
+    classic: { wall: '#fdf1e1', accent: '#ffe2cf', bed: '#9fd0f2', bedTrim: '#ffffff', rug: '#ffd7a8', rugRing: '#ffb98a', curtain: '#ffc9b3', chest: '#f4a76b' },
+    princess: { wall: '#ffe9f2', accent: '#ffd3e4', bed: '#ffb6d0', bedTrim: '#fff2f7', rug: '#f9c8ff', rugRing: '#e79ae8', curtain: '#ffc1dc', chest: '#f7a8c8' },
+    space: { wall: '#dfe8ff', accent: '#5a6fc0', bed: '#5fbde8', bedTrim: '#ffd35c', rug: '#8fa4f0', rugRing: '#5a6fc0', curtain: '#6d7fd0', chest: '#7b8fe0' },
+  }[theme];
+  shell(b, { wall: t.wall, accentWall: t.accent, floor: planks('#ecd1a8', 'rgba(150,100,60,0.35)') });
+  windowOnBack(b, 0.5, 1.3, 1.25, 1.0, t.curtain);
+  rugRound(b, 0, 1.4, 1.5, t.rug, t.rugRing);
+
+  // Bed with headboard, mattress, blanket.
+  const bed = new THREE.Group();
+  bed.add(at(rbox(2.6, 0.36, 2.05, WOOD_LIGHT, 0.08), 0, 0, 0));
+  bed.add(at(rbox(2.5, 0.3, 1.95, '#fffaf2', 0.12), 0, 0.36, 0));
+  bed.add(at(rbox(2.54, 0.08, 1.15, t.bed, 0.05), 0, 0.6, 0.42));
+  bed.add(at(rbox(2.56, 0.07, 0.16, t.bedTrim, 0.03), 0, 0.62, -0.1));
+  bed.add(at(rbox(2.7, 1.15, 0.14, WOOD_LIGHT, 0.07), 0, 0, -1.02));
+  bed.add(at(rbox(2.2, 0.5, 0.15, t.bed, 0.07), 0, 0.55, -1.0));
+  for (const x of [-1.25, 1.25]) bed.add(at(sph(0.08, WOOD), x, 1.18, -1.02));
+  bed.position.set(-2.3, 0, -1.925);
+  b.root.add(bed);
+
+  // Nightstand with a little drawer.
+  b.root.add(at(rbox(0.7, 0.62, 0.6, WOOD_LIGHT, 0.06), -0.55, 0, -2.6));
+  b.root.add(at(rbox(0.56, 0.2, 0.04, '#fff3e3', 0.03), -0.55, 0.3, -2.29));
+  b.root.add(at(sph(0.03, WOOD_DARK), -0.55, 0.4, -2.26));
+
+  // Dresser: three drawers with knobs.
+  b.root.add(at(rbox(2.0, 1.22, 0.65, '#f7f1e8', 0.07), 2.2, 0, -2.625));
+  for (let i = 0; i < 3; i++) {
+    b.root.add(at(rbox(1.8, 0.32, 0.04, t.chest, 0.05), 2.2, 0.1 + i * 0.37, -2.29));
+    for (const dx of [-0.4, 0.4]) b.root.add(at(sph(0.035, '#fffaf2'), 2.2 + dx, 0.26 + i * 0.37, -2.26));
+  }
+
+  // Toy chest on the right with a domed lid.
+  b.root.add(at(rbox(1.0, 0.6, 1.8, t.chest, 0.08), 3.3, 0, 0.85));
+  b.root.add(at(rbox(1.04, 0.12, 1.84, '#fff1e2', 0.06), 3.3, 0.6, 0.85));
+  b.root.add(at(rbox(0.06, 0.22, 0.3, '#ffd35c', 0.03), 2.79, 0.35, 0.85));
+
+  // Wall shelf on the right wall.
+  b.root.add(at(rbox(0.6, 0.06, 2.3, WOOD_LIGHT, 0.03), 3.68, 1.6, -0.35));
+  for (const z of [-1.3, 0.6]) b.root.add(at(rbox(0.06, 0.24, 0.06, WOOD_DARK, 0.02), 3.92, 1.38, z));
+
+  andon(b, -3.45, 0.6);
+  stickers(b);
+  holidayLights(b);
+
+  if (theme === 'princess') {
+    const canopy = mat('#ffd6e8', { opacity: 0.78 });
+    const crown = at(rbox(1.1, 0.12, 0.6, '#ffd35c', 0.05), -2.3, 2.62, -2.65);
+    const drapeL = at(rbox(0.5, 1.7, 0.06, canopy, 0.03), -3.35, 0.95, -2.55);
+    const drapeR = at(rbox(0.5, 1.7, 0.06, canopy, 0.03), -1.25, 0.95, -2.55);
+    drapeL.rotation.z = 0.1;
+    drapeR.rotation.z = -0.1;
+    b.root.add(crown, drapeL, drapeR);
+    const flags = ['#ff8ab8', '#ffd35c', '#b88cff', '#7fd8ff'];
+    for (let i = 0; i < 12; i++) {
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 3), mat(flags[i % 4]));
+      f.rotation.z = Math.PI;
+      f.position.set(-3.4 + i * 0.62, 2.18 - Math.sin((i / 11) * Math.PI) * 0.2, -HALF_D + 0.08);
+      b.root.add(f);
+    }
+    b.root.add(at(sph(0.16, '#ffd35c', 1, 1, 0.3), 1.6, 1.9, -HALF_D + 0.06));
+  }
+  if (theme === 'space') {
+    const rocket = new THREE.Group();
+    rocket.add(at(cyl(0.16, 0.16, 0.7, '#fdfdfd'), 0, 0.18, 0));
+    rocket.add(at(cyl(0, 0.16, 0.3, '#ff5d5d'), 0, 0.88, 0));
+    rocket.add(at(sph(0.07, '#5fb8ff', 1, 1, 0.4), 0, 0.6, 0.15));
+    for (let i = 0; i < 3; i++) {
+      const fin = at(rbox(0.04, 0.26, 0.2, '#ff5d5d', 0.02), Math.cos((i * Math.PI * 2) / 3) * 0.16, 0, Math.sin((i * Math.PI * 2) / 3) * 0.16);
+      fin.rotation.y = -(i * Math.PI * 2) / 3;
+      rocket.add(fin);
+    }
+    rocket.position.set(0.2, 0, -2.75);
+    rocket.scale.setScalar(0.55);
+    b.root.add(rocket);
+    const mobile = new THREE.Group();
+    const cols = ['#ffb85c', '#5fe08a', '#ff8ad8'];
+    for (let i = 0; i < 3; i++) {
+      mobile.add(at(cyl(0.006, 0.006, 0.5, INK), -0.4 + i * 0.4, -0.5, 0));
+      mobile.add(at(sph(0.11, cols[i]), -0.4 + i * 0.4, -0.55 - (i % 2) * 0.15, 0));
+    }
+    mobile.add(at(rbox(1.0, 0.03, 0.03, WOOD_DARK, 0.01), 0, 0, 0));
+    mobile.position.set(-2.3, 2.75, -1.6);
+    b.root.add(mobile);
+  }
+}
+
+/* ---------- living room ---------- */
+
+function buildLiving(b: RoomBuild) {
+  shell(b, { wall: '#f8eedc', accentWall: '#f3e3c8', floor: tatami(), trim: WOOD });
+  // Wooden posts and a transom beam: classic chanoma framing.
+  for (const x of [-HALF_W + 0.08, HALF_W - 0.08]) b.root.add(at(rbox(0.14, ROOM_H, 0.14, WOOD, 0.03), x, 0, -HALF_D + 0.06));
+  b.root.add(at(rbox(HALF_W * 2, 0.12, 0.1, WOOD, 0.03), 0, 2.2, -HALF_D + 0.05));
+
+  // Shoji window panels on the back wall, right half.
+  const sh = new THREE.MeshStandardMaterial({ map: shoji(), emissive: '#fff4d6', emissiveIntensity: 0.15 });
+  b.sky.push(sh);
+  for (const x of [0.75, 1.75]) b.root.add(at(rbox(0.95, 1.3, 0.06, sh, 0.02), x, 0.75, -HALF_D + 0.04));
+
+  // Hanging scroll.
+  frameArt(b, -2.0, 1.25, 0.6, 0.85, '#fffaf0', (g) => {
+    g.add(at(sph(0.12, '#e2553f', 1, 1, 0.2), 0, 0.55, 0.04));
+    g.add(at(sph(0.16, '#7cc576', 1.6, 0.4, 0.2), 0, 0.2, 0.04));
+  });
+
+  // Sofa.
+  const sofa = new THREE.Group();
+  const s = '#7bb8a6';
+  sofa.add(at(rbox(3.0, 0.32, 0.95, s, 0.1), 0, 0.06, 0));
+  sofa.add(at(rbox(2.56, 0.14, 0.72, '#8fcab8', 0.07), 0, 0.38, 0.08));
+  sofa.add(at(rbox(3.0, 0.62, 0.26, s, 0.12), 0, 0.38, -0.34));
+  for (const x of [-1.39, 1.39]) sofa.add(at(rbox(0.22, 0.42, 0.95, s, 0.1), x, 0.32, 0));
+  for (const x of [-1.35, 1.35]) for (const z of [-0.38, 0.38]) sofa.add(at(cyl(0.04, 0.03, 0.08, WOOD_DARK), x, 0, z));
+  sofa.position.set(-2.0, 0, -2.475);
+  b.root.add(sofa);
+
+  // Low table (chabudai).
+  b.root.add(at(rbox(1.9, 0.08, 0.9, WOOD, 0.04), -0.3, 0.32, -1.05));
+  for (const x of [-1.1, 0.5]) for (const z of [-1.4, -0.7]) b.root.add(at(rbox(0.08, 0.32, 0.08, WOOD_DARK, 0.02), x, 0, z));
+
+  // Bookcase on the right wall.
+  b.root.add(at(rbox(0.75, 1.95, 0.06, WOOD, 0.03), 3.575, 0, -2.3));
+  b.root.add(at(rbox(0.07, 1.95, 0.07, WOOD, 0.03), 3.235, 0, -0.17));
+  b.root.add(at(rbox(0.06, 1.95, 2.15, '#e8cfa9', 0.02), 3.95, 0, -1.225));
+  for (const y of [0, 0.44, 0.94, 1.44, 1.9]) b.root.add(at(rbox(0.75, 0.04, 2.15, WOOD, 0.02), 3.575, y, -1.225));
+
+  // Side cabinet on the left wall.
+  b.root.add(at(rbox(0.6, 0.72, 1.5, WOOD_LIGHT, 0.06), -3.6, 0, 0.65));
+  for (const z of [0.3, 1.0]) b.root.add(at(rbox(0.04, 0.5, 0.6, '#f7ead6', 0.03), -3.29, 0.1, z));
+
+  rugRect(b, 0.1, 1.4, 4.4, 2.2, '#f6dcb4', '#e2a873');
+  andon(b, 3.45, 1.6);
+}
+
+/* ---------- kitchen ---------- */
+
+function buildKitchen(b: RoomBuild) {
+  shell(b, { wall: '#eef8f1', accentWall: '#e2f2e8', floor: tiles('#f4ede0', '#d9e8d6'), trim: '#d2b48c' });
+  // Backsplash tiles.
+  b.root.add(at(rbox(5.55, 0.6, 0.03, '#d7efff', 0.01), -1.175, 0.95, -HALF_D + 0.015));
+  // Counter run with cupboard doors.
+  b.root.add(at(rbox(5.55, 0.88, 0.8, '#fdfaf3', 0.05), -1.175, 0, -2.55));
+  b.root.add(at(rbox(5.6, 0.07, 0.84, '#e9c79f', 0.03), -1.175, 0.88, -2.55));
+  for (let i = 0; i < 6; i++) {
+    const x = -3.6 + i * 0.9;
+    b.root.add(at(rbox(0.8, 0.66, 0.03, '#9fd4c0', 0.04), x, 0.1, -2.14));
+    b.root.add(at(sph(0.03, '#fffaf2'), x + 0.28, 0.6, -2.12));
+  }
+  // Sink and stove.
+  b.root.add(at(rbox(0.8, 0.02, 0.5, '#c6d3dc', 0.02), -0.4, 0.95, -2.55));
+  b.root.add(at(cyl(0.02, 0.02, 0.32, '#c6d3dc'), -0.4, 0.95, -2.85));
+  for (const [x, z] of [[-3.45, -2.7], [-3.05, -2.4]] as const) b.root.add(at(torus(0.12, 0.02, INK), x, 0.96, z).rotateX(Math.PI / 2));
+  // Open shelf and upper cupboards.
+  b.root.add(at(rbox(3.4, 0.06, 0.42, WOOD_LIGHT, 0.02), -1.9, 1.56, -2.75));
+  for (let i = 0; i < 3; i++) b.root.add(at(rbox(1.1, 0.65, 0.42, '#9fd4c0', 0.05), -3.25 + i * 1.15, 2.05, -2.76));
+  windowOnBack(b, 0.75, 1.3, 1.0, 0.85);
+
+  // Fridge.
+  b.root.add(at(rbox(1.1, 2.0, 1.05, '#fdfdfb', 0.12), 3.2, 0, -2.425));
+  b.root.add(at(rbox(1.0, 0.02, 0.02, '#d9dde2', 0.01), 3.2, 1.25, -1.9));
+  b.root.add(at(rbox(0.05, 0.4, 0.06, '#bfc6cf', 0.025), 2.8, 1.45, -1.89));
+  b.root.add(at(rbox(0.05, 0.3, 0.06, '#bfc6cf', 0.025), 2.8, 0.75, -1.89));
+
+  // Table and stools.
+  b.root.add(at(rbox(1.7, 0.06, 1.4, WOOD, 0.04), -2.6, 0.72, 0.25));
+  for (const x of [-3.3, -1.9]) for (const z of [-0.3, 0.8]) b.root.add(at(rbox(0.07, 0.72, 0.07, WOOD_DARK, 0.02), x, 0, z));
+  for (const x of [-3.0, -2.2]) {
+    b.root.add(at(cyl(0.22, 0.22, 0.08, '#f4a76b'), x, 0.46, 1.35));
+    for (const [dx, dz] of [[-0.12, -0.12], [0.12, -0.12], [-0.12, 0.12], [0.12, 0.12]] as const)
+      b.root.add(at(cyl(0.025, 0.025, 0.46, WOOD_DARK), x + dx, 0, 1.35 + dz));
+  }
+
+  // Pantry shelf on the right wall.
+  b.root.add(at(rbox(0.65, 1.0, 1.6, WOOD_LIGHT, 0.05), 3.625, 0, 0.6));
+  for (const z of [0.2, 1.0]) b.root.add(at(rbox(0.03, 0.8, 0.7, '#9fd4c0', 0.03), 3.29, 0.1, z));
+
+  // Pet mat.
+  rugRect(b, 1.55, -1.55, 0.8, 0.6, '#ffe3a8', '#f4a76b');
+}
+
+/* ---------- entry ---------- */
+
+function buildEntry(b: RoomBuild) {
+  shell(b, { wall: '#fdf3e3', accentWall: '#f6e6cc', floor: planks('#e6c79d', 'rgba(150,100,60,0.3)') });
+  // Genkan stone area and the step up.
+  const st = new THREE.MeshStandardMaterial({ map: stone(), roughness: 0.9 });
+  const stoneFloor = plane(HALF_W * 2 - 1.6, 1.5, st);
+  stoneFloor.rotation.x = -Math.PI / 2;
+  stoneFloor.position.set(0.0, 0.004, -HALF_D + 0.75);
+  b.root.add(stoneFloor);
+  b.root.add(at(rbox(HALF_W * 2 - 1.6, 0.05, 0.12, WOOD_DARK, 0.02), 0, 0, -1.5));
+
+  // Wainscot.
+  b.root.add(at(rbox(HALF_W * 2, 0.9, 0.03, '#ead2ad', 0.01), 0, 0, -HALF_D + 0.015));
+
+  // Front door.
+  b.root.add(at(rbox(1.42, 2.36, 0.08, WOOD_DARK, 0.04), 0, 0, -HALF_D + 0.03));
+  b.root.add(at(rbox(1.2, 2.2, 0.1, '#e98a5a', 0.05), 0, 0, -HALF_D + 0.04));
+  const glass = new THREE.MeshStandardMaterial({ color: '#bfe6ff', emissive: '#bfe6ff', emissiveIntensity: 0.35 });
+  b.sky.push(glass);
+  b.root.add(at(rbox(0.7, 0.5, 0.11, glass, 0.04), 0, 1.45, -HALF_D + 0.045));
+  b.root.add(at(sph(0.05, '#ffd35c'), 0.45, 1.05, -HALF_D + 0.12));
+
+  // Leash hook.
+  b.root.add(at(rbox(0.18, 0.06, 0.08, WOOD_DARK, 0.02), -1.0, 1.43, -HALF_D + 0.04));
+
+  // Shoe shelf (getabako).
+  const sx = -3.575;
+  b.root.add(at(rbox(0.75, 1.5, 0.06, WOOD, 0.03), sx, 0, -2.5));
+  b.root.add(at(rbox(0.07, 1.5, 0.07, WOOD, 0.03), -3.235, 0, -0.53));
+  b.root.add(at(rbox(0.06, 1.5, 2.0, '#e8cfa9', 0.02), -3.95, 0, -1.5));
+  for (const y of [0.0, 0.34, 0.84, 1.34]) b.root.add(at(rbox(0.75, 0.04, 2.0, WOOD, 0.02), sx, y, -1.5));
+  b.root.add(at(rbox(0.8, 0.06, 2.06, WOOD_DARK, 0.03), sx, 1.5, -1.5));
+
+  // Entry console table.
+  b.root.add(at(rbox(1.9, 0.07, 0.65, WOOD, 0.03), 2.65, 0.83, -2.625));
+  for (const x of [1.8, 3.5]) b.root.add(at(rbox(0.07, 0.83, 0.55, WOOD_DARK, 0.02), x, 0, -2.625));
+  b.root.add(at(rbox(1.6, 0.05, 0.5, WOOD_LIGHT, 0.02), 2.65, 0.3, -2.625));
+  frameArt(b, 2.65, 1.4, 1.0, 0.7, '#cfe9ff', (g) => {
+    g.add(at(sph(0.25, '#ffffff', 1.6, 1, 0.2), 0, 0.1, 0.04));
+    g.add(at(sph(0.08, '#ff9b6a', 1, 1, 0.2), 0.25, 0.45, 0.04));
+  });
+
+  // Umbrella stand.
+  const standMat = new THREE.MeshStandardMaterial({ color: '#5f9ec7', roughness: 0.6, side: THREE.DoubleSide });
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.46, 24, 1, true), standMat);
+  stand.position.set(1.15, 0.23, -2.6);
+  stand.castShadow = true;
+  b.root.add(stand, at(cyl(0.15, 0.15, 0.02, '#4a83a8'), 1.15, 0, -2.6));
+
+  // Coat stand.
+  const cs = new THREE.Group();
+  cs.add(at(cyl(0.04, 0.05, 2.15, WOOD_DARK), 0, 0, 0));
+  cs.add(at(sph(0.07, WOOD), 0, 2.15, 0));
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const foot = at(rbox(0.06, 0.05, 0.45, WOOD_DARK, 0.02), Math.sin(a) * 0.2, 0, Math.cos(a) * 0.2);
+    foot.rotation.y = a;
+    cs.add(foot);
+  }
+  for (const dx of [-0.3, 0.3]) {
+    const arm = at(rbox(0.3, 0.04, 0.04, WOOD_DARK, 0.015), dx / 2, 1.76, 0);
+    cs.add(arm, at(sph(0.035, WOOD), dx, 1.77, 0));
+  }
+  cs.position.set(3.3, 0, 1.0);
+  b.root.add(cs);
+
+  // Bench.
+  b.root.add(at(rbox(0.7, 0.08, 1.6, WOOD, 0.04), -3.4, 0.38, 1.4));
+  for (const z of [0.75, 2.05]) b.root.add(at(rbox(0.6, 0.38, 0.08, WOOD_DARK, 0.03), -3.4, 0, z));
+
+  rugRect(b, 0, 0.9, 3.2, 1.9, '#9fd4c0', '#e98a5a');
+  // A potted plant by the door.
+  b.root.add(at(cyl(0.18, 0.14, 0.36, '#e98a5a'), -1.9, 0, -2.6));
+  b.root.add(at(sph(0.28, '#7cc576', 1, 1.2, 1), -1.9, 0.6, -2.6));
+}
+
+export function buildRoom(id: RoomId, theme: BedroomTheme = 'classic'): RoomBuild {
+  const b = newBuild();
+  if (id === 'bedroom') buildBedroom(b, theme);
+  else if (id === 'living') buildLiving(b);
+  else if (id === 'kitchen') buildKitchen(b);
+  else buildEntry(b);
+  return b;
+}
