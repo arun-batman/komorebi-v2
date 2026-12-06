@@ -134,7 +134,7 @@ function buildItem(def: ItemDef): THREE.Group {
       return group(p, stripe);
     }
     case 'plush': {
-      const body = at(sph(0.17, c, 1, 1.05, 0.9), 0, 0.17, 0);
+      const body = at(sph(0.17, c, 1, 1.05, 0.9), 0, 0.18, 0);
       const head = at(sph(0.14, c), 0, 0.42, 0.02);
       const muzzle = at(sph(0.06, a, 1, 0.8, 0.8), 0, 0.4, 0.13);
       const nose = at(sph(0.022, INK), 0, 0.42, 0.18);
@@ -213,10 +213,11 @@ function buildItem(def: ItemDef): THREE.Group {
       return group(body, cab, win, ...wheels);
     }
     case 'ball': {
-      const b = at(sph(0.17, c), 0, 0.17, 0);
-      const band = at(torus(0.17, 0.025, a), 0, 0.17, 0);
+      // The bands stand proud of the ball, so it rests on the lowest band.
+      const b = at(sph(0.17, c), 0, 0.195, 0);
+      const band = at(torus(0.17, 0.025, a), 0, 0.195, 0);
       band.rotation.x = Math.PI / 2;
-      const band2 = at(torus(0.17, 0.025, a), 0, 0.17, 0);
+      const band2 = at(torus(0.17, 0.025, a), 0, 0.195, 0);
       return group(b, band, band2);
     }
     case 'brush': {
@@ -254,7 +255,7 @@ function buildItem(def: ItemDef): THREE.Group {
       return pair(() => {
         const sole = rbox(0.16, 0.05, 0.34, '#f2ede6', 0.025);
         const upper = at(rbox(0.15, 0.1, 0.26, c, 0.05), 0, 0.04, -0.03);
-        const toe = at(sph(0.075, c, 1, 0.75, 1), 0, 0.05, 0.1);
+        const toe = at(sph(0.075, c, 1, 0.75, 1), 0, 0.057, 0.1);
         const lace = at(rbox(0.1, 0.02, 0.1, a, 0.01), 0, 0.13, 0.02);
         return group(sole, upper, toe, lace);
       }, 0.2);
@@ -295,7 +296,7 @@ function buildItem(def: ItemDef): THREE.Group {
       return group(body, btn, pad);
     }
     case 'vase': {
-      const body = at(sph(0.12, c, 1, 1.15, 1), 0, 0.13, 0);
+      const body = at(sph(0.12, c, 1, 1.15, 1), 0, 0.14, 0);
       const neck = at(cyl(0.05, 0.06, 0.1, c), 0, 0.24, 0);
       const f1 = at(sph(0.06, a), -0.05, 0.38, 0);
       const f2 = at(sph(0.06, '#ffd166'), 0.06, 0.4, 0.02);
@@ -373,12 +374,12 @@ function buildItem(def: ItemDef): THREE.Group {
       return group(base, ...plates);
     }
     case 'bowl': {
-      const b = at(sph(0.17, c, 1, 0.55, 1), 0, 0.06, 0);
-      const band = at(torus(0.16, 0.015, a), 0, 0.08, 0);
+      const b = at(sph(0.17, c, 1, 0.55, 1), 0, 0.094, 0);
+      const band = at(torus(0.16, 0.015, a), 0, 0.114, 0);
       band.rotation.x = Math.PI / 2;
       const parts: THREE.Object3D[] = [b, band];
       if (def.id === 'fruit') {
-        parts.push(at(sph(0.06, '#ff6b5b'), -0.05, 0.13, 0), at(sph(0.06, '#ffcf3f'), 0.06, 0.13, 0.02), at(sph(0.055, '#7cc576'), 0, 0.15, -0.06));
+        parts.push(at(sph(0.06, '#ff6b5b'), -0.05, 0.164, 0), at(sph(0.06, '#ffcf3f'), 0.06, 0.164, 0.02), at(sph(0.055, '#7cc576'), 0, 0.184, -0.06));
       }
       return group(...parts);
     }
@@ -484,13 +485,15 @@ function buildItem(def: ItemDef): THREE.Group {
       return group(ring, k1, k2, tag);
     }
     case 'umbrella': {
-      const canopy = at(cyl(0.04, 0.13, 0.62, c), 0, 0.22, 0);
-      const tip = at(cyl(0.0, 0.02, 0.1, INK), 0, 0.84, 0);
-      const shaft = cyl(0.014, 0.014, 0.25, INK);
-      const hook = at(torus(0.05, 0.014, '#8a5a3c', Math.PI), 0.05, 0.0, 0);
-      hook.rotation.z = Math.PI;
-      const band = at(cyl(0.08, 0.09, 0.05, WHITE), 0, 0.42, 0);
-      return group(canopy, tip, shaft, hook, band);
+      // Closed and standing point-down, the way it goes in a stand: tip at the bottom,
+      // canopy folded above it, crook handle at the top.
+      const tip = cyl(0.02, 0.0, 0.1, INK);
+      const canopy = at(cyl(0.13, 0.04, 0.62, c), 0, 0.1, 0);
+      const band = at(cyl(0.11, 0.115, 0.05, WHITE), 0, 0.52, 0);
+      const crown = at(cyl(0.02, 0.13, 0.08, c), 0, 0.72, 0);
+      const shaft = at(cyl(0.014, 0.014, 0.22, INK), 0, 0.72, 0);
+      const hook = at(torus(0.05, 0.016, '#8a5a3c', Math.PI), 0.05, 0.93, 0);
+      return group(canopy, crown, tip, shaft, hook, band);
     }
     case 'leash': {
       const loop = at(torus(0.08, 0.02, c), 0, -0.1, 0);

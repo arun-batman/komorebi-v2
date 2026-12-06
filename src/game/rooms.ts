@@ -105,7 +105,7 @@ export const ROOMS: Record<RoomId, RoomDef> = {
       it('rainboots', 'Rain boots', 'boots', '#ffcf3f', [-3.55, 0.47, -2.05], { rotY: Math.PI / 2 }),
       it('coat', 'Coat', 'coat', '#d9534f', [3.0, 1.72, 1.0], { orient: 'wall' }),
       it('keys', 'Keys', 'keys', '#f2c14e', [2.1, 0.925, -2.6]),
-      it('umbrella', 'Umbrella', 'umbrella', '#e25b8a', [1.15, 0.0, -2.6]),
+      it('umbrella', 'Umbrella', 'umbrella', '#e25b8a', [1.15, 0.02, -2.6]),
       it('backpack', 'Backpack', 'bag', '#4fa36b', [-3.4, 0.46, 1.8], { accent: '#ffd76a' }),
       it('sneakers', 'Sneakers', 'shoes', '#ffffff', [-3.55, 0.47, -0.95], { accent: '#4f8ee0', rotY: Math.PI / 2 }),
       it('flowers', 'Flower vase', 'vase', '#7fc8e6', [3.2, 0.9, -2.6], { accent: '#ffffff' }),
