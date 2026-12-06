@@ -6,6 +6,8 @@ const shared = new WeakSet<object>();
 
 /** Cached geometry/material is shared between rooms and must not be disposed with one. */
 export const isShared = (o: object) => shared.has(o);
+/** Keep something made once at module level from being disposed with a room. */
+export const markShared = (o: object) => void shared.add(o);
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
 
 function cachedGeo(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {

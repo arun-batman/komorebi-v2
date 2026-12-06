@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HALF_D, HALF_W, ROOM_H, type RoomId } from '../game/rooms';
-import { at, canvasTexture, capsule, cyl, group, mat, plane, rbox, sph, torus } from './kit';
+import { at, canvasTexture, capsule, cyl, group, markShared, mat, plane, rbox, sph, torus } from './kit';
+import type { SpeakerId } from '../game/talk';
 import { cook, sittingCat, sittingDog, sleepingCat, sweeper, teaAndPaper, type Actor } from './npcs';
 
 import type { BedroomTheme } from '../game/decor';
@@ -30,10 +31,28 @@ export interface RoomBuild {
   actors: Actor[];
 }
 
-function addActor(b: RoomBuild, a: { obj: THREE.Object3D; act: Actor }) {
+const npcPickGeo = new THREE.SphereGeometry(1, 12, 8);
+const npcPickMat = new THREE.MeshBasicMaterial({ visible: false });
+markShared(npcPickGeo);
+markShared(npcPickMat);
+
+/**
+ * Adds someone to the room. `speaker` makes them tappable: an invisible, generous pick shape
+ * around them (left out of the furniture heights) carries their id for the scene to find.
+ */
+function addActor(b: RoomBuild, a: { obj: THREE.Object3D; act: Actor }, speaker: SpeakerId) {
   b.root.add(a.obj);
   b.actors.push(a.act);
   a.act(0);
+  a.obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(a.obj);
+  const size = box.getSize(new THREE.Vector3());
+  const pick = new THREE.Mesh(npcPickGeo, npcPickMat);
+  box.getCenter(pick.position);
+  pick.scale.set(Math.max(0.3, size.x * 0.6), Math.max(0.3, size.y * 0.6), Math.max(0.3, size.z * 0.6));
+  pick.userData.ghost = true;
+  pick.userData.speaker = speaker;
+  b.root.add(pick);
 }
 
 const WOOD = '#c99a6b';
@@ -573,8 +592,8 @@ function buildLiving(b: RoomBuild) {
   andon(b, 3.45, 1.6);
 
   // Tea and the newspaper, kneeling at the low table; the cat asleep by the lamp.
-  addActor(b, teaAndPaper(-1.78, -1.05, 0.1, Math.PI / 2));
-  addActor(b, sleepingCat(3.0, 2.3, 0.4));
+  addActor(b, teaAndPaper(-1.78, -1.05, 0.1, Math.PI / 2), 'grandpa');
+  addActor(b, sleepingCat(3.0, 2.3, 0.4), 'tofu');
 }
 
 /* ---------- kitchen ---------- */
@@ -637,8 +656,8 @@ function buildKitchen(b: RoomBuild, view: RoomView) {
   b.root.add(at(rbox(0.46, 0.025, 0.28, '#e9c79f', 0.01), -2.62, 0.95, -2.4));
   b.root.add(at(capsule(0.03, 0.16, '#ff8a3d'), -2.72, 1.005, -2.4).rotateZ(Math.PI / 2));
   for (let i = 0; i < 4; i++) b.root.add(at(cyl(0.028, 0.028, 0.012, '#ff8a3d'), -2.52 + i * 0.045, 0.975, -2.33 - (i % 2) * 0.04));
-  addActor(b, cook(-2.62, -1.78, Math.PI));
-  addActor(b, sittingCat(2.5, -1.35, -0.9));
+  addActor(b, cook(-2.62, -1.78, Math.PI), 'mum');
+  addActor(b, sittingCat(2.5, -1.35, -0.9), 'mochi');
 }
 
 /* ---------- entry ---------- */
@@ -721,8 +740,8 @@ function buildEntry(b: RoomBuild) {
   b.root.add(at(sph(0.28, '#7cc576', 1, 1.2, 1), -1.9, 0.6, -2.6));
 
   // Sweeping the genkan, and the dog by the bench, hoping for a walk.
-  addActor(b, sweeper(0.25, -2.0, -Math.PI / 2));
-  addActor(b, sittingDog(-2.85, 2.35, 0.5));
+  addActor(b, sweeper(0.25, -2.0, -Math.PI / 2), 'grandma');
+  addActor(b, sittingDog(-2.85, 2.35, 0.5), 'pochi');
 }
 
 export function buildRoom(id: RoomId, theme: BedroomTheme = 'classic', view: RoomView = 'front'): RoomBuild {

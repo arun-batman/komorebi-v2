@@ -5,6 +5,8 @@ import { PuppyArt } from '../ui/art';
 import type { BedroomTheme, DecorPiece } from '../game/decor';
 import { RoomStage } from './RoomStage';
 import { LightButton } from '../ui/LightButton';
+import { Dialogue } from '../ui/Dialogue';
+import { nextChat, type SpeakerId } from '../game/talk';
 
 interface Props {
   room: RoomId;
@@ -37,7 +39,10 @@ export function RoomScreen(p: Props) {
   const [elapsed, setElapsed] = useState(0);
   const [finishTime, setFinishTime] = useState<number | null>(null);
   const [party, setParty] = useState(false);
+  const [chat, setChat] = useState<{ name: string; pages: string[]; key: number } | null>(null);
   const startAt = useRef(0);
+  // While someone is talking the room stands still, clock included.
+  const pausedAt = useRef<number | null>(null);
   const placedRef = useRef(placed);
   const { onCleared } = p;
 
@@ -56,7 +61,7 @@ export function RoomScreen(p: Props) {
 
   // The clock: a rAF tick while running; the run ends on the last thing put back or at zero.
   useEffect(() => {
-    if (phase !== 'running') return;
+    if (phase !== 'running' || chat) return;
     let raf = 0;
     const tick = () => {
       const t = (performance.now() - startAt.current) / 1000;
@@ -67,7 +72,24 @@ export function RoomScreen(p: Props) {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [phase, total, finish]);
+  }, [phase, total, finish, chat]);
+
+  const onTalk = useCallback(
+    (who: SpeakerId) => {
+      if (chat) return;
+      if (phase === 'running') pausedAt.current = performance.now();
+      setChat({ ...nextChat(who), key: performance.now() });
+    },
+    [chat, phase],
+  );
+
+  const endTalk = useCallback(() => {
+    if (pausedAt.current !== null) {
+      startAt.current += performance.now() - pausedAt.current;
+      pausedAt.current = null;
+    }
+    setChat(null);
+  }, []);
 
   const start = () => {
     placedRef.current = [];
@@ -131,10 +153,13 @@ export function RoomScreen(p: Props) {
           items={items}
           placed={placed}
           lightsOn={p.lightsOn}
-          enabled={phase === 'running'}
+          enabled={phase === 'running' && !chat}
           onPlace={onPlace}
+          onTalk={phase === 'running' || phase === 'won' ? onTalk : undefined}
           decor={p.room === 'bedroom' ? p.decor : undefined}
         />
+
+        {chat && <Dialogue key={chat.key} name={chat.name} pages={chat.pages} onClose={endTalk} />}
 
         {phase === 'ready' && (
           <div className="overlay">

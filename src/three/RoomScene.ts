@@ -5,6 +5,7 @@ import { makeItem } from './items';
 import { canvasTexture, isShared } from './kit';
 import { heightRange, heightUnder, makeHeightField, type HeightField } from './heightField';
 import { makeDecor } from './decor';
+import { isSpeaker, type SpeakerId } from '../game/talk';
 import { BEDROOM_SLOTS, MAX_DECOR, SLOT_CLEARANCE, decorName, findSpot, sameDecor, type DecorKind, type DecorPiece } from '../game/decor';
 
 export interface RoomSceneOpts {
@@ -24,6 +25,8 @@ export interface RoomSceneOpts {
   onDecorChange?: (pieces: DecorPiece[]) => void;
   /** Why a decoration could not go where it was dropped, for the player. */
   onDecorNote?: (text: string) => void;
+  /** Someone in the room was tapped: they have something to say. */
+  onTalk?: (speaker: SpeakerId) => void;
 }
 
 /** One decoration in the room. */
@@ -159,6 +162,7 @@ export class RoomScene {
   private decorEdit: boolean;
   private onDecorChange?: (pieces: DecorPiece[]) => void;
   private onDecorNote?: (text: string) => void;
+  private onTalk?: (speaker: SpeakerId) => void;
   /** Where the pointer last pointed while carrying a decoration: the drop target. */
   private dropAt: [number, number] | null = null;
   private dpress: { id: string; isNew: boolean; from: DecorPiece | null; moved: boolean; x: number; y: number; outside: boolean } | null = null;
@@ -171,6 +175,7 @@ export class RoomScene {
     this.decorEdit = !!opts.decorEdit;
     this.onDecorChange = opts.onDecorChange;
     this.onDecorNote = opts.onDecorNote;
+    this.onTalk = opts.onTalk;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -595,6 +600,16 @@ export class RoomScene {
     return hits.length ? (hits[0].object.userData.itemId as string) : null;
   }
 
+  /** The person or pet under the pointer, if they have something to say. */
+  private hitSpeaker(x: number, y: number): SpeakerId | null {
+    if (!this.onTalk) return null;
+    const picks: THREE.Object3D[] = [];
+    for (const o of this.build.root.children) if (o.userData.speaker) picks.push(o);
+    if (!picks.length) return null;
+    const id = this.rayFrom(x, y).intersectObjects(picks, false)[0]?.object.userData.speaker;
+    return isSpeaker(id) ? id : null;
+  }
+
   private dropTolerance() {
     return Math.max(46, Math.min(this.width, this.height) * 0.075);
   }
@@ -607,9 +622,14 @@ export class RoomScene {
   private onDown = (e: PointerEvent) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (this.decorEdit) return this.decorDown(e);
-    if (!this.enabled) return;
     const { x, y } = this.local(e);
-    const id = this.hitItem(x, y);
+    const id = this.enabled ? this.hitItem(x, y) : null;
+    // Nothing in hand and no thing under the finger: maybe someone to talk to.
+    if (!id && !this.selected) {
+      const who = this.hitSpeaker(x, y);
+      if (who) return this.onTalk?.(who);
+    }
+    if (!this.enabled) return;
     this.renderer.domElement.setPointerCapture(e.pointerId);
     this.press = { id, x, y, moved: false, pointerId: e.pointerId };
     if (!id && this.selected) {
@@ -625,7 +645,8 @@ export class RoomScene {
     if (this.decorEdit) return this.decorMove(e);
     const { x, y } = this.local(e);
     if (!this.press) {
-      this.renderer.domElement.style.cursor = this.enabled && this.hitItem(x, y) ? 'grab' : 'default';
+      const item = this.enabled && this.hitItem(x, y);
+      this.renderer.domElement.style.cursor = item ? 'grab' : !this.selected && this.hitSpeaker(x, y) ? 'pointer' : 'default';
       return;
     }
     if (!this.press.id) return;

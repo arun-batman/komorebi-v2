@@ -3,6 +3,7 @@ import type { DecorPiece } from '../game/decor';
 import { ROOMS, type ItemDef, type RoomId } from '../game/rooms';
 import type { BedroomTheme } from '../three/furniture';
 import { RoomScene } from '../three/RoomScene';
+import type { SpeakerId } from '../game/talk';
 
 interface Props {
   room: RoomId;
@@ -19,6 +20,8 @@ interface Props {
   decorEdit?: boolean;
   onDecorChange?: (pieces: DecorPiece[]) => void;
   onDecorNote?: (text: string) => void;
+  /** Someone in the room was tapped. */
+  onTalk?: (speaker: SpeakerId) => void;
   /** Gives the screen the live scene, e.g. to start dragging a piece from the tray. */
   apiRef?: MutableRefObject<RoomScene | null>;
 }
@@ -30,12 +33,13 @@ declare global {
 }
 
 /** The one 3D room. House cleanup and Dress the bedroom both render through this. */
-export function RoomStage({ room, theme, items, placed, lightsOn, enabled = true, onPlace, decor, decorEdit = false, onDecorChange, onDecorNote, apiRef }: Props) {
+export function RoomStage({ room, theme, items, placed, lightsOn, enabled = true, onPlace, decor, decorEdit = false, onDecorChange, onDecorNote, onTalk, apiRef }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<RoomScene | null>(null);
   const placeRef = useRef(onPlace);
   const decorRef = useRef(onDecorChange);
   const noteRef = useRef(onDecorNote);
+  const talkRef = useRef(onTalk);
   const placedSet = useMemo(() => new Set(placed), [placed]);
   const defs = items ?? ROOMS[room].items;
   const itemsKey = defs.map((d) => d.id).join(',');
@@ -45,7 +49,8 @@ export function RoomStage({ room, theme, items, placed, lightsOn, enabled = true
     placeRef.current = onPlace;
     decorRef.current = onDecorChange;
     noteRef.current = onDecorNote;
-  }, [onPlace, onDecorChange, onDecorNote]);
+    talkRef.current = onTalk;
+  }, [onPlace, onDecorChange, onDecorNote, onTalk]);
 
   useEffect(() => {
     initial.current = { placedSet, lightsOn, enabled, defs, decor };
@@ -65,6 +70,7 @@ export function RoomStage({ room, theme, items, placed, lightsOn, enabled = true
       decorEdit,
       onDecorChange: (pieces) => decorRef.current?.(pieces),
       onDecorNote: (text) => noteRef.current?.(text),
+      onTalk: (who) => talkRef.current?.(who),
     });
     scene.current = s;
     if (apiRef) apiRef.current = s;
