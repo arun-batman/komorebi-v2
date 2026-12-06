@@ -511,7 +511,7 @@ export class RoomScene {
     this.build.root.updateMatrixWorld(true);
     const solids: THREE.Object3D[] = [];
     this.build.root.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh && !o.userData.wallSide) solids.push(o);
+      if ((o as THREE.Mesh).isMesh && !o.userData.wallSide && !o.userData.ghost) solids.push(o);
     });
     const ray = new THREE.Raycaster();
     const down = new THREE.Vector3(0, -1, 0);
@@ -531,7 +531,7 @@ export class RoomScene {
     if (this.decorEdit || !this.decor.size) return;
     const solids: THREE.Object3D[] = [];
     this.build.root.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh && !o.userData.wallSide) solids.push(o);
+      if ((o as THREE.Mesh).isMesh && !o.userData.wallSide && !o.userData.ghost) solids.push(o);
     });
     for (const d of this.decor.values()) {
       d.outer.updateMatrixWorld(true);
@@ -768,6 +768,7 @@ export class RoomScene {
       this.dark = want > this.dark ? Math.min(1, this.dark + dt * 3.5) : Math.max(0, this.dark - dt * 3.5);
       this.applyLight();
     }
+    for (const act of this.build.actors) act(this.time);
     for (const b of this.build.bulbs) {
       const tw = 0.5 + 0.5 * Math.sin(this.time * 2.2 + b.phase);
       b.m.emissiveIntensity = lerp(0.7, 2.4, this.dark) * (0.65 + 0.35 * tw);

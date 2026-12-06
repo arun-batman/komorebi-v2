@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HALF_D, HALF_W, ROOM_H, type RoomId } from '../game/rooms';
-import { at, canvasTexture, cyl, group, mat, plane, rbox, sph, torus } from './kit';
+import { at, canvasTexture, capsule, cyl, group, mat, plane, rbox, sph, torus } from './kit';
+import { cook, sittingCat, sittingDog, sleepingCat, sweeper, teaAndPaper, type Actor } from './npcs';
 
 import type { BedroomTheme } from '../game/decor';
 export type { BedroomTheme };
@@ -25,6 +26,14 @@ export interface RoomBuild {
   lampLights: THREE.PointLight[];
   /** Window glass: day sky vs night sky. */
   sky: THREE.MeshStandardMaterial[];
+  /** The family and pets going about their day: each frame advances their idle animation. */
+  actors: Actor[];
+}
+
+function addActor(b: RoomBuild, a: { obj: THREE.Object3D; act: Actor }) {
+  b.root.add(a.obj);
+  b.actors.push(a.act);
+  a.act(0);
 }
 
 const WOOD = '#c99a6b';
@@ -33,7 +42,7 @@ const WOOD_DARK = '#9b6d47';
 const INK = '#3b3340';
 
 function newBuild(): RoomBuild {
-  return { root: new THREE.Group(), glow: [], bulbs: [], lamps: [], lampLights: [], sky: [] };
+  return { root: new THREE.Group(), glow: [], bulbs: [], lamps: [], lampLights: [], sky: [], actors: [] };
 }
 
 /* ---------- textures ---------- */
@@ -562,6 +571,10 @@ function buildLiving(b: RoomBuild) {
 
   rugRect(b, 0.1, 1.4, 4.4, 2.2, '#f6dcb4', '#e2a873');
   andon(b, 3.45, 1.6);
+
+  // Tea and the newspaper, kneeling at the low table; the cat asleep by the lamp.
+  addActor(b, teaAndPaper(-1.78, -1.05, 0.1, Math.PI / 2));
+  addActor(b, sleepingCat(3.0, 2.3, 0.4));
 }
 
 /* ---------- kitchen ---------- */
@@ -619,6 +632,13 @@ function buildKitchen(b: RoomBuild, view: RoomView) {
   // Pet mat with the water bowl already on it.
   rugRect(b, 1.7, -1.55, 1.1, 0.6, '#ffe3a8', '#f4a76b');
   b.root.add(at(cyl(0.15, 0.17, 0.09, '#7fc8a9'), 2.0, 0, -1.55), at(cyl(0.12, 0.12, 0.01, '#9fdcff'), 2.0, 0.08, -1.55));
+
+  // Dinner on the way: carrots on the chopping board, and the cat waiting by its mat.
+  b.root.add(at(rbox(0.46, 0.025, 0.28, '#e9c79f', 0.01), -2.62, 0.95, -2.4));
+  b.root.add(at(capsule(0.03, 0.16, '#ff8a3d'), -2.72, 1.005, -2.4).rotateZ(Math.PI / 2));
+  for (let i = 0; i < 4; i++) b.root.add(at(cyl(0.028, 0.028, 0.012, '#ff8a3d'), -2.52 + i * 0.045, 0.975, -2.33 - (i % 2) * 0.04));
+  addActor(b, cook(-2.62, -1.78, Math.PI));
+  addActor(b, sittingCat(2.5, -1.35, -0.9));
 }
 
 /* ---------- entry ---------- */
@@ -699,6 +719,10 @@ function buildEntry(b: RoomBuild) {
   // A potted plant by the door.
   b.root.add(at(cyl(0.18, 0.14, 0.36, '#e98a5a'), -1.9, 0, -2.6));
   b.root.add(at(sph(0.28, '#7cc576', 1, 1.2, 1), -1.9, 0.6, -2.6));
+
+  // Sweeping the genkan, and the dog by the bench, hoping for a walk.
+  addActor(b, sweeper(0.25, -2.0, -Math.PI / 2));
+  addActor(b, sittingDog(-2.85, 2.35, 0.5));
 }
 
 export function buildRoom(id: RoomId, theme: BedroomTheme = 'classic', view: RoomView = 'front'): RoomBuild {
