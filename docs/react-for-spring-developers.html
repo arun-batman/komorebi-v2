@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Komorebi for Spring Developers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE  a patient guide for an experienced Java web developer: every React idea pinned to something they already know
+   IDEA   a bilingual phrasebook: Spring/JSP on the left, Komorebi's React on the right, line for line
+   PICTURE the request lifecycle they know beside the render cycle here, drawn as two matching lanes
+   COLOUR cream ground; Spring green-leaf for the left column, sky blue for React on the right, ring red for "watch out"
+   TYPE   Nunito 900 titles, Nunito Sans text, JetBrains Mono code
+   LAYOUT title and the two-lane picture first; then a phrasebook table; then side-by-side code pairs; stack on phones */
+:root{color-scheme:light dark;--bg:light-dark(#fff8ee,#1d1611);--ink:light-dark(#3b3340,#f6ece0);--soft:light-dark(#6d6070,#c9bba9);--panel:light-dark(#fdf0dc,#2a2019);--line:light-dark(#ead8bd,#463627);--wood:light-dark(#c99a6b,#d7ab7d);--leaf:light-dark(#3a9a55,#6fcf87);--leaff:light-dark(#e3f4e5,#1f3324);--sky:light-dark(#3d8fc4,#7cc4f0);--skyf:light-dark(#e2f1fa,#1c2f3b);--red:light-dark(#e8473c,#ff7a6e);--redf:light-dark(#fde6e3,#3a1f1c);--band:light-dark(#f4e2c6,#2b2018);--code:light-dark(#fffdf8,#15100c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Nunito,system-ui,sans-serif;line-height:1.08;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);font-weight:900}
+h2{font-size:clamp(24px,3vw,32px);font-weight:900;margin-bottom:14px}
+h3{font-size:19px;font-weight:800;margin:0 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.alt{background:var(--band)}
+.wrap{max-width:1180px;margin:0 auto}
+.lede{font-size:18.5px;max-width:68ch;margin-top:14px}
+.meta{color:var(--soft);font-size:14px}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-weight:700;font-size:14px;padding:8px 12px;border-radius:999px;background:var(--panel)}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--wood);color:#fff;outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+figure{margin:0}
+figcaption{color:var(--soft);font-size:14px;margin-top:8px}
+svg text{font-family:Nunito,system-ui,sans-serif}
+.scroll{overflow-x:auto}
+.dia{min-width:820px;width:100%;height:auto;display:block}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13.5px}
+code{overflow-wrap:anywhere;background:var(--panel);padding:1px 5px;border-radius:5px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;line-height:1.5;margin:0;overflow-x:auto}
+pre code{background:none;padding:0;overflow-wrap:normal}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin:12px 0 10px}
+.pair>div{display:flex;flex-direction:column;gap:6px}
+.lab{font-family:Nunito,sans-serif;font-weight:900;font-size:14px;display:inline-flex;align-items:center;gap:8px}
+.lab::before{content:"";width:12px;height:12px;border-radius:3px;background:var(--leaf)}
+.lab.r::before{background:var(--sky)}
+.pair pre{flex:1}
+.java pre{border-left:5px solid var(--leaf)}.react pre{border-left:5px solid var(--sky)}
+.note{background:var(--redf);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:12px;padding:12px 16px;margin:10px 0 0;max-width:none}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:Nunito,sans-serif;font-weight:800}
+thead th:nth-child(1){color:var(--leaf)}thead th:nth-child(2){color:var(--sky)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+ol,ul{margin:0 0 12px;padding-left:22px}li{margin-bottom:6px}
+.hooks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}
+.hook{background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--sky);border-radius:14px;padding:14px 16px}
+.hook h3{font-family:"JetBrains Mono",monospace;font-size:16px;letter-spacing:0}
+.hook p{font-size:15px;margin-bottom:6px}
+.hook .like{color:var(--leaf);font-weight:700}
+footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:800px){.pair,.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;font-weight:800;font-size:12.5px;color:var(--soft)}}
+</style>
+</head>
+<body>
+<header class="band alt">
+  <div class="wrap">
+    <h1>Reading Komorebi as a Spring Boot and JSP developer</h1>
+    <p class="lede">If you have built web apps with Spring Boot controllers, services, JSP views and some vanilla JavaScript, you already know most of the ideas in this codebase. They just live in different places: there is no server, the "controller" and the "view" both run in the browser, and instead of re-rendering a JSP on each request, React re-runs small view functions whenever data changes. This guide maps each idea across, then walks through the real code.</p>
+    <p class="meta">Read alongside: high level design, architecture diagram, low level design · Paths are relative to <code>src/</code></p>
+  </div>
+</header>
+<nav class="scroll" aria-label="Sections"><a href="#lanes">Request vs render</a><a href="#phrasebook">Phrasebook</a><a href="#layers">Layers</a><a href="#code">Code side by side</a><a href="#hooks">React hooks</a><a href="#ts">Java to TypeScript</a><a href="#build">Build and run</a><a href="#docs">The three docs</a><a href="#tour">Reading order</a><a href="#gotchas">Gotchas</a></nav>
+
+<section class="band" id="lanes">
+  <div class="wrap">
+    <h2>The big shift: no request round trip, the page redraws itself</h2>
+    <figure>
+      <div class="scroll">
+      <svg class="dia" viewBox="0 0 1180 400" role="img" aria-label="Two lanes. Spring MVC: browser sends POST /rooms/bedroom/clear, the DispatcherServlet calls a controller, the controller calls a service, the service saves through a repository, the controller puts data in the Model and returns a view name, the JSP renders full HTML, the browser reloads the page. Komorebi: a click or drag calls an event handler, the handler calls setProgress with a pure function such as clearRoom, React re-runs the component functions with the new state, compares the result with the current page and changes only what differs; an effect saves to localStorage.">
+        <defs>
+          <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker>
+        </defs>
+        <g style="color:var(--ink)" font-size="14" text-anchor="middle">
+          <text x="20" y="30" text-anchor="start" font-weight="900" font-size="17" fill="var(--leaf)">What you know: Spring MVC + JSP (one round trip per action)</text>
+          <g font-weight="800">
+            <rect x="20" y="50" width="150" height="70" rx="12" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2"/><text x="95" y="80" fill="currentColor">Browser</text><text x="95" y="100" font-size="12.5" font-weight="600" fill="currentColor">form POST</text>
+            <rect x="215" y="50" width="160" height="70" rx="12" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2"/><text x="295" y="80" fill="currentColor">@Controller</text><text x="295" y="100" font-size="12.5" font-weight="600" fill="currentColor">@PostMapping</text>
+            <rect x="420" y="50" width="160" height="70" rx="12" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2"/><text x="500" y="80" fill="currentColor">@Service</text><text x="500" y="100" font-size="12.5" font-weight="600" fill="currentColor">business rules</text>
+            <rect x="625" y="50" width="160" height="70" rx="12" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2"/><text x="705" y="80" fill="currentColor">Repository</text><text x="705" y="100" font-size="12.5" font-weight="600" fill="currentColor">DB / session</text>
+            <rect x="830" y="50" width="150" height="70" rx="12" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2"/><text x="905" y="80" fill="currentColor">Model + JSP</text><text x="905" y="100" font-size="12.5" font-weight="600" fill="currentColor">whole HTML page</text>
+            <rect x="1025" y="50" width="135" height="70" rx="12" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2"/><text x="1092" y="80" fill="currentColor">Page reload</text><text x="1092" y="100" font-size="12.5" font-weight="600" fill="currentColor">everything redrawn</text>
+          </g>
+          <g stroke="currentColor" stroke-width="2" marker-end="url(#a)"><line x1="170" y1="85" x2="211" y2="85"/><line x1="375" y1="85" x2="416" y2="85"/><line x1="580" y1="85" x2="621" y2="85"/><line x1="785" y1="85" x2="826" y2="85"/><line x1="980" y1="85" x2="1021" y2="85"/></g>
+          <path d="M1092 120 C 1092 160, 95 160, 95 124" fill="none" stroke="var(--leaf)" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#a)"/>
+          <text x="600" y="168" font-size="13" fill="var(--soft)">network round trip on every action</text>
+
+          <text x="20" y="225" text-anchor="start" font-weight="900" font-size="17" fill="var(--sky)">Komorebi: React in the browser (no server at all)</text>
+          <g font-weight="800">
+            <rect x="20" y="245" width="150" height="70" rx="12" fill="var(--skyf)" stroke="var(--sky)" stroke-width="2"/><text x="95" y="275" fill="currentColor">Click / drag</text><text x="95" y="295" font-size="12.5" font-weight="600" fill="currentColor">onClick, onPlace</text>
+            <rect x="215" y="245" width="160" height="70" rx="12" fill="var(--skyf)" stroke="var(--sky)" stroke-width="2"/><text x="295" y="275" fill="currentColor">Handler in App</text><text x="295" y="295" font-size="12.5" font-weight="600" fill="currentColor">onCleared(room, s)</text>
+            <rect x="420" y="245" width="160" height="70" rx="12" fill="var(--skyf)" stroke="var(--sky)" stroke-width="2"/><text x="500" y="275" fill="currentColor">progress.ts</text><text x="500" y="295" font-size="12.5" font-weight="600" fill="currentColor">clearRoom() pure</text>
+            <rect x="625" y="245" width="160" height="70" rx="12" fill="var(--skyf)" stroke="var(--sky)" stroke-width="2"/><text x="705" y="275" fill="currentColor">setProgress</text><text x="705" y="295" font-size="12.5" font-weight="600" fill="currentColor">new state object</text>
+            <rect x="830" y="245" width="150" height="70" rx="12" fill="var(--skyf)" stroke="var(--sky)" stroke-width="2"/><text x="905" y="275" fill="currentColor">Re-render</text><text x="905" y="295" font-size="12.5" font-weight="600" fill="currentColor">components re-run</text>
+            <rect x="1025" y="245" width="135" height="70" rx="12" fill="var(--skyf)" stroke="var(--sky)" stroke-width="2"/><text x="1092" y="275" fill="currentColor">DOM patch</text><text x="1092" y="295" font-size="12.5" font-weight="600" fill="currentColor">only what changed</text>
+          </g>
+          <g stroke="currentColor" stroke-width="2" marker-end="url(#a)"><line x1="170" y1="280" x2="211" y2="280"/><line x1="375" y1="280" x2="416" y2="280"/><line x1="580" y1="280" x2="621" y2="280"/><line x1="785" y1="280" x2="826" y2="280"/><line x1="980" y1="280" x2="1021" y2="280"/></g>
+          <path d="M705 315 L705 360 L560 360" fill="none" stroke="var(--red)" stroke-width="2" marker-end="url(#a)"/>
+          <rect x="380" y="342" width="176" height="36" rx="10" fill="var(--redf)" stroke="var(--red)" stroke-width="2"/>
+          <text x="468" y="365" font-size="13" font-weight="800" fill="currentColor">useEffect → localStorage</text>
+          <text x="900" y="365" font-size="13" fill="var(--soft)">all in memory, in a few milliseconds</text>
+        </g>
+      </svg>
+      </div>
+      <figcaption>The same action, tidying a room, in both worlds. The roles line up box for box. What disappears is the network hop and the full page reload.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band alt" id="phrasebook">
+  <div class="wrap">
+    <h2>Phrasebook: what each Spring or JSP idea is called here</h2>
+    <div class="panel scroll">
+      <table class="stack">
+        <thead><tr><th>You know (Spring Boot, JSP, vanilla JS)</th><th>In Komorebi (React, TypeScript, Vite)</th><th>Where to look</th></tr></thead>
+        <tbody>
+          <tr><td data-l="You know"><code>main()</code> with <code>SpringApplication.run</code></td><td data-l="Here"><code>createRoot(...).render(&lt;App/&gt;)</code> mounts the app into one <code>&lt;div id="root"&gt;</code></td><td data-l="Where"><code>main.tsx</code>, <code>index.html</code></td></tr>
+          <tr><td data-l="You know">JSP page</td><td data-l="Here">A component: a function that returns JSX (HTML-like markup) for its inputs</td><td data-l="Where"><code>screens/*.tsx</code></td></tr>
+          <tr><td data-l="You know"><code>&lt;jsp:include&gt;</code>, tag files, Tiles fragments</td><td data-l="Here">Smaller components used as tags: <code>&lt;RoomArt id="kitchen"/&gt;</code>, <code>&lt;LightButton/&gt;</code></td><td data-l="Where"><code>ui/art.tsx</code>, <code>ui/LightButton.tsx</code></td></tr>
+          <tr><td data-l="You know">EL <code>${room.name}</code></td><td data-l="Here">Curly braces <code>{ROOMS[r].name}</code>: any TypeScript expression</td><td data-l="Where">every <code>.tsx</code></td></tr>
+          <tr><td data-l="You know"><code>&lt;c:forEach&gt;</code></td><td data-l="Here"><code>list.map(x =&gt; &lt;li key={x.id}&gt;…&lt;/li&gt;)</code></td><td data-l="Where">House tiles, item list</td></tr>
+          <tr><td data-l="You know"><code>&lt;c:if&gt;</code>, <code>&lt;c:choose&gt;</code></td><td data-l="Here"><code>{cond &amp;&amp; &lt;X/&gt;}</code> and <code>{cond ? &lt;A/&gt; : &lt;B/&gt;}</code></td><td data-l="Where">overlays in <code>RoomScreen.tsx</code></td></tr>
+          <tr><td data-l="You know"><code>@Controller</code> + <code>@RequestMapping</code> + view resolver</td><td data-l="Here"><code>App.tsx</code>: a <code>switch</code> on <code>screen.name</code> picks which screen component to show; no URLs</td><td data-l="Where"><code>App.tsx</code></td></tr>
+          <tr><td data-l="You know"><code>Model.addAttribute</code></td><td data-l="Here">Props: values passed into a component, like <code>&lt;House progress={progress}/&gt;</code></td><td data-l="Where">every screen</td></tr>
+          <tr><td data-l="You know"><code>HttpSession</code> attribute</td><td data-l="Here"><code>useState</code> in App (lives while the tab is open) plus <code>localStorage</code> (survives reloads)</td><td data-l="Where"><code>App.tsx</code>, <code>game/progress.ts</code></td></tr>
+          <tr><td data-l="You know"><code>@Service</code> with business rules</td><td data-l="Here">Pure functions: same input, same output, no side effects (<code>clearRoom</code>, <code>starsFor</code>, <code>nextGoal</code>)</td><td data-l="Where"><code>game/progress.ts</code></td></tr>
+          <tr><td data-l="You know">Entity / DTO / POJO</td><td data-l="Here">TypeScript <code>interface</code>: <code>Progress</code>, <code>ItemDef</code>, <code>RoomDef</code></td><td data-l="Where"><code>game/*.ts</code></td></tr>
+          <tr><td data-l="You know"><code>application.yml</code>, constants, reference data</td><td data-l="Here">Exported constants: <code>ROOMS</code>, <code>LEVEL_ITEMS</code>, <code>ROOM_SECONDS</code></td><td data-l="Where"><code>game/rooms.ts</code></td></tr>
+          <tr><td data-l="You know">JPA repository</td><td data-l="Here"><code>loadProgress</code> / <code>saveProgress</code> over <code>localStorage</code> (a string store in the browser)</td><td data-l="Where"><code>game/progress.ts</code></td></tr>
+          <tr><td data-l="You know">Bean validation, defensive parsing of input</td><td data-l="Here"><code>parseProgress</code> rebuilds a valid object from whatever was saved</td><td data-l="Where"><code>game/progress.ts</code></td></tr>
+          <tr><td data-l="You know">Callback interface, <code>ApplicationEvent</code></td><td data-l="Here">Function props: a child calls <code>onCleared(room, seconds)</code>; the parent decides what happens</td><td data-l="Where"><code>RoomScreen</code> → <code>App</code></td></tr>
+          <tr><td data-l="You know">Servlet <code>init()</code> / <code>destroy()</code>, <code>@PostConstruct</code> / <code>@PreDestroy</code></td><td data-l="Here"><code>useEffect(() =&gt; { setUp(); return () =&gt; tearDown(); }, [deps])</code></td><td data-l="Where"><code>screens/RoomStage.tsx</code></td></tr>
+          <tr><td data-l="You know">Vanilla JS: <code>getElementById</code>, <code>addEventListener</code>, a widget class</td><td data-l="Here">Exactly that style lives on in the 3D engine <code>RoomScene</code>; React wraps it</td><td data-l="Where"><code>three/RoomScene.ts</code></td></tr>
+          <tr><td data-l="You know">JUnit 5</td><td data-l="Here">Vitest: <code>describe</code> / <code>it</code> / <code>expect(x).toBe(y)</code></td><td data-l="Where"><code>*.test.ts</code></td></tr>
+          <tr><td data-l="You know">Maven / Gradle, <code>pom.xml</code></td><td data-l="Here">npm, <code>package.json</code>; <code>node_modules</code> is the local repository</td><td data-l="Where">project root</td></tr>
+          <tr><td data-l="You know"><code>mvn spring-boot:run</code> with DevTools</td><td data-l="Here"><code>npm run dev</code>: Vite dev server with instant hot reload</td><td data-l="Where"><code>vite.config.ts</code></td></tr>
+          <tr><td data-l="You know">Build a WAR or fat JAR, deploy to Tomcat</td><td data-l="Here"><code>npm run build</code> makes static files in <code>dist/</code>; GitHub Pages serves them</td><td data-l="Where"><code>.github/workflows/pages.yml</code></td></tr>
+          <tr><td data-l="You know">CSS files in <code>static/</code></td><td data-l="Here">One plain stylesheet, imported once; components set <code>className</code> (not <code>class</code>)</td><td data-l="Where"><code>styles.css</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="layers">
+  <div class="wrap grid2">
+    <div>
+      <h2>The layers line up with the ones you already draw</h2>
+      <p>Komorebi's architecture diagram has five layers. Each has a Spring counterpart, and the dependency rule is the same one you follow: controllers call services, services never call controllers.</p>
+      <ul>
+        <li><b>App shell</b> is your controller and session: it owns state and decides which view to show.</li>
+        <li><b>Screens</b> are your JSPs, with the difference that they can call back up when the player does something.</li>
+        <li><b>Pure rules</b> are your service layer, with no framework imports at all, which is why they are easy to unit test.</li>
+        <li><b>Engines</b> have no Spring equivalent: think of a self-contained JavaScript widget (a chart or map library) embedded in a JSP.</li>
+        <li><b>Storage</b> is your repository, except it is the browser's own key-value store.</li>
+      </ul>
+    </div>
+    <figure>
+      <svg viewBox="0 0 540 420" style="width:100%;height:auto" role="img" aria-label="Layer mapping. Spring Controller and HttpSession map to App.tsx. JSP views map to screens. Service layer maps to game/progress.ts and rooms.ts. An embedded JavaScript widget maps to three/RoomScene.ts. Repository and database map to localStorage.">
+        <g style="color:var(--ink)" font-size="14" font-weight="800" text-anchor="middle">
+          <text x="125" y="22" fill="var(--leaf)" font-size="15">Spring Boot app</text>
+          <text x="415" y="22" fill="var(--sky)" font-size="15">Komorebi</text>
+          <g stroke-width="2">
+            <rect x="20" y="40" width="210" height="56" rx="12" fill="var(--leaff)" stroke="var(--leaf)"/><rect x="310" y="40" width="210" height="56" rx="12" fill="var(--skyf)" stroke="var(--sky)"/>
+            <rect x="20" y="112" width="210" height="56" rx="12" fill="var(--leaff)" stroke="var(--leaf)"/><rect x="310" y="112" width="210" height="56" rx="12" fill="var(--skyf)" stroke="var(--sky)"/>
+            <rect x="20" y="184" width="210" height="56" rx="12" fill="var(--leaff)" stroke="var(--leaf)"/><rect x="310" y="184" width="210" height="56" rx="12" fill="var(--skyf)" stroke="var(--sky)"/>
+            <rect x="20" y="256" width="210" height="56" rx="12" fill="var(--leaff)" stroke="var(--leaf)" stroke-dasharray="6 5"/><rect x="310" y="256" width="210" height="56" rx="12" fill="var(--skyf)" stroke="var(--sky)"/>
+            <rect x="20" y="328" width="210" height="56" rx="12" fill="var(--leaff)" stroke="var(--leaf)"/><rect x="310" y="328" width="210" height="56" rx="12" fill="var(--skyf)" stroke="var(--sky)"/>
+          </g>
+          <g fill="currentColor">
+            <text x="125" y="64">Controller + session</text><text x="125" y="84" font-size="12.5" font-weight="600">routes, holds user state</text>
+            <text x="415" y="64">App.tsx</text><text x="415" y="84" font-size="12.5" font-weight="600">screen switch, useState</text>
+            <text x="125" y="136">JSP views</text><text x="125" y="156" font-size="12.5" font-weight="600">render HTML from Model</text>
+            <text x="415" y="136">screens/*.tsx, ui/*</text><text x="415" y="156" font-size="12.5" font-weight="600">render JSX from props</text>
+            <text x="125" y="208">@Service</text><text x="125" y="228" font-size="12.5" font-weight="600">rules, no web code</text>
+            <text x="415" y="208">game/progress.ts, rooms.ts</text><text x="415" y="228" font-size="12.5" font-weight="600">pure functions + data</text>
+            <text x="125" y="280">JS widget in a JSP</text><text x="125" y="300" font-size="12.5" font-weight="600">e.g. a chart library</text>
+            <text x="415" y="280">three/RoomScene.ts</text><text x="415" y="300" font-size="12.5" font-weight="600">3D room, its own loop</text>
+            <text x="125" y="352">Repository + DB</text><text x="125" y="372" font-size="12.5" font-weight="600">JPA, SQL</text>
+            <text x="415" y="352">localStorage</text><text x="415" y="372" font-size="12.5" font-weight="600">JSON string per key</text>
+          </g>
+          <g stroke="var(--soft)" stroke-width="2" stroke-dasharray="3 4"><line x1="230" y1="68" x2="310" y2="68"/><line x1="230" y1="140" x2="310" y2="140"/><line x1="230" y1="212" x2="310" y2="212"/><line x1="230" y1="284" x2="310" y2="284"/><line x1="230" y1="356" x2="310" y2="356"/></g>
+          <text x="270" y="408" font-size="12.5" font-weight="600" fill="var(--soft)">dotted lines: "plays the same role as"</text>
+        </g>
+      </svg>
+      <figcaption>Same layering discipline, different runtime: everything on the right runs in the player's browser.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band alt" id="code">
+  <div class="wrap">
+    <h2>The code, side by side with how you would write it in Spring</h2>
+
+    <h3>1. A view: the House screen's room tiles</h3>
+    <p>On the left, how a JSP would list rooms. On the right, the real code from <code>screens/Simple.tsx</code> (trimmed). Read JSX as a JSP whose expressions are TypeScript.</p>
+    <div class="pair">
+      <div class="java"><span class="lab">JSP + JSTL</span><pre><code>&lt;div class="house-grid"&gt;
+  &lt;c:forEach var="r" items="${rooms}"&gt;
+    &lt;a class="room-tile ${r.done ? 'done' : ''}"
+       href="/room/${r.id}"&gt;
+      &lt;jsp:include page="roomArt.jsp"&gt;
+        &lt;jsp:param name="id" value="${r.id}"/&gt;
+      &lt;/jsp:include&gt;
+      &lt;span&gt;${r.name}&lt;/span&gt;
+      &lt;c:choose&gt;
+        &lt;c:when test="${r.done}"&gt;${r.stars} stars&lt;/c:when&gt;
+        &lt;c:otherwise&gt;${thingsPerRoom} things&lt;/c:otherwise&gt;
+      &lt;/c:choose&gt;
+    &lt;/a&gt;
+  &lt;/c:forEach&gt;
+&lt;/div&gt;</code></pre></div>
+      <div class="react"><span class="lab r">React (TSX)</span><pre><code>&lt;div className="house-grid"&gt;
+  {ROOM_ORDER.map((r) =&gt; {
+    const done = isRoomDone(progress, r);
+    const stars = progress.stars[level][r] ?? 0;
+    return (
+      &lt;button key={r}
+        className={`room-tile ${done ? 'done' : ''}`}
+        onClick={() =&gt; onRoom(r)}&gt;
+        &lt;RoomArt id={r} /&gt;
+        &lt;span&gt;{ROOMS[r].name}&lt;/span&gt;
+        {done
+          ? &lt;span&gt;{stars} stars&lt;/span&gt;
+          : `${LEVEL_ITEMS[level]} things`}
+      &lt;/button&gt;
+    );
+  })}
+&lt;/div&gt;</code></pre></div>
+    </div>
+    <p>Differences to notice: <code>className</code> instead of <code>class</code>; <code>key</code> tells React which tile is which between redraws (like a primary key); and <code>onClick</code> calls a function instead of following a link to a server URL. The view calls the same rule functions (<code>isRoomDone</code>) that you would keep in a service.</p>
+
+    <h3>2. A controller action: finishing a room</h3>
+    <div class="pair">
+      <div class="java"><span class="lab">Spring MVC</span><pre><code>@PostMapping("/rooms/{room}/clear")
+public String clear(@PathVariable RoomId room,
+                    @RequestParam double seconds,
+                    HttpSession session) {
+  Progress p = (Progress) session.getAttribute("progress");
+  Progress next = progressService.clearRoom(p, room, seconds);
+  session.setAttribute("progress", next);
+  progressRepository.save(next);
+  return "redirect:/rooms/" + room;   // re-render page
+}</code></pre></div>
+      <div class="react"><span class="lab r">App.tsx</span><pre><code>const [progress, setProgress] =
+  useState&lt;Progress&gt;(loadProgress);   // the "session"
+
+// save whenever progress changes (the "repository")
+useEffect(() =&gt; saveProgress(progress), [progress]);
+
+// the "action": RoomScreen calls this on a win
+const onCleared = useCallback((room: RoomId, seconds: number) =&gt; {
+  setProgress((p) =&gt; clearRoom(p, room, seconds));
+}, []);
+// no redirect: React re-renders every screen
+// that reads progress, automatically</code></pre></div>
+    </div>
+
+    <h3>3. A service method: the rules</h3>
+    <div class="pair">
+      <div class="java"><span class="lab">@Service (Java)</span><pre><code>public Progress clearRoom(Progress p, RoomId room, double s) {
+  int earned = starsFor(s);
+  Progress next = p.copy();                 // don't mutate input
+  next.stars(p.level()).merge(room, earned, Math::max);
+  next.cleared(p.level()).add(room);
+  if (isHouseDone(next) &amp;&amp; next.best() &lt; p.level())
+    next.setBest(p.level());
+  return next;
+}</code></pre></div>
+      <div class="react"><span class="lab r">game/progress.ts</span><pre><code>export function clearRoom(p: Progress, room: RoomId, seconds = 0): Progress {
+  const done = p.cleared[p.level];
+  const had = p.stars[p.level][room] ?? 0;
+  const earned = starsFor(seconds);
+  const stars = earned &gt; had
+    ? { ...p.stars, [p.level]: { ...p.stars[p.level], [room]: earned } }
+    : p.stars;
+  if (done.includes(room)) return stars === p.stars ? p : { ...p, stars };
+  const next = { ...p, stars, cleared: { ...p.cleared, [p.level]: [...done, room] } };
+  if (isHouseDone(next) &amp;&amp; next.best &lt; p.level) next.best = p.level;
+  return next;
+}</code></pre></div>
+    </div>
+    <p>The <code>{ ...p, stars }</code> spread is how TypeScript makes a copy with one field changed, the equivalent of a Lombok <code>toBuilder()</code> or a Java record's "with" method. React relies on this: it notices a change because the object is a new object.</p>
+
+    <h3>4. Lifecycle: wrapping a vanilla-JS widget</h3>
+    <div class="pair">
+      <div class="java"><span class="lab">JSP + vanilla JS</span><pre><code>&lt;div id="stage"&gt;&lt;/div&gt;
+&lt;script&gt;
+  const scene = new RoomScene(
+    document.getElementById('stage'),
+    { room: '${room}', lightsOn: true });
+  window.addEventListener('beforeunload',
+    () =&gt; scene.dispose());
+  // later, on some event:
+  scene.setLights(false);
+&lt;/script&gt;</code></pre></div>
+      <div class="react"><span class="lab r">screens/RoomStage.tsx</span><pre><code>const host = useRef&lt;HTMLDivElement&gt;(null);   // like getElementById
+const scene = useRef&lt;RoomScene | null&gt;(null);
+
+useEffect(() =&gt; {                    // @PostConstruct
+  const s = new RoomScene(host.current!, { room, theme, ... });
+  scene.current = s;
+  return () =&gt; s.dispose();          // @PreDestroy
+}, [room, theme, itemsKey]);         // rebuild only if these change
+
+useEffect(() =&gt; {
+  scene.current?.setLights(lightsOn);  // push new prop in
+}, [lightsOn]);
+
+return &lt;div ref={host} className="stage" /&gt;;</code></pre></div>
+    </div>
+    <p class="note"><b>Why the 3D room is not "React":</b> it redraws 60 times a second while you drag. Re-running React components that often would be slow, so <code>RoomScene</code> is a plain class with its own <code>requestAnimationFrame</code> loop and pointer listeners, written the way you would write vanilla JavaScript. React only creates it, feeds it a few values and destroys it.</p>
+
+    <h3>5. A unit test</h3>
+    <div class="pair">
+      <div class="java"><span class="lab">JUnit 5</span><pre><code>@Test
+void keepsBestStars() {
+  Progress p = service.clearRoom(empty(), BEDROOM, 30);
+  p = service.clearRoom(p, BEDROOM, 100);
+  assertEquals(3, p.stars(1).get(BEDROOM));
+}</code></pre></div>
+      <div class="react"><span class="lab r">Vitest</span><pre><code>it('keeps the best stars', () =&gt; {
+  let p = clearRoom(emptyProgress(), 'bedroom', 30);
+  p = clearRoom(p, 'bedroom', 100);
+  expect(p.stars[1].bedroom).toBe(3);
+});</code></pre></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="hooks">
+  <div class="wrap">
+    <h2>The five React hooks this codebase uses</h2>
+    <p>Hooks are functions whose names start with <code>use</code>. They give a component memory and lifecycle. A component function runs again on every redraw, so anything that must survive between runs goes through a hook.</p>
+    <div class="hooks">
+      <div class="hook"><h3>useState</h3><p><span class="like">Like:</span> a session attribute plus a setter that triggers a redraw.</p><p><code>const [phase, setPhase] = useState('ready')</code> in <code>RoomScreen</code>; <code>progress</code> in <code>App</code>.</p></div>
+      <div class="hook"><h3>useEffect</h3><p><span class="like">Like:</span> <code>@PostConstruct</code>/<code>@PreDestroy</code>, or a listener that runs after the view is drawn when listed values change.</p><p>Saving progress, building the 3D scene, the room clock.</p></div>
+      <div class="hook"><h3>useRef</h3><p><span class="like">Like:</span> a private field that does not cause a redraw; also a handle to a DOM element.</p><p>The clock's start time, the scene instance, the latest placed list.</p></div>
+      <div class="hook"><h3>useMemo</h3><p><span class="like">Like:</span> a cached derived value (<code>@Cacheable</code> on one method call).</p><p><code>itemsFor(room, level)</code> in <code>RoomScreen</code>.</p></div>
+      <div class="hook"><h3>useCallback</h3><p><span class="like">Like:</span> keeping the same listener object instead of a new lambda each time.</p><p><code>onCleared</code>, <code>onPlace</code>, so children don't redo work.</p></div>
+      <div class="hook"><h3>key (not a hook)</h3><p><span class="like">Like:</span> an entity id; a new key means "throw this away and build a fresh one".</p><p><code>&lt;RoomScreen key={room + level}/&gt;</code> resets the clock on each visit.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="ts">
+  <div class="wrap grid2">
+    <div>
+      <h2>TypeScript for a Java developer</h2>
+      <p>TypeScript is JavaScript with compile-time types, much like Java's. Types disappear at runtime; <code>tsc</code> is your <code>javac</code> check and runs in CI.</p>
+      <table class="stack">
+        <thead><tr><th>Java</th><th>TypeScript in this code</th></tr></thead>
+        <tbody>
+          <tr><td data-l="Java"><code>enum RoomId { BEDROOM, ... }</code></td><td data-l="TypeScript"><code>type RoomId = 'bedroom' | 'living' | ...</code></td></tr>
+          <tr><td data-l="Java"><code>record ItemDef(String id, ...)</code></td><td data-l="TypeScript"><code>interface ItemDef { id: string; ... }</code></td></tr>
+          <tr><td data-l="Java"><code>EnumMap&lt;Level, List&lt;RoomId&gt;&gt;</code></td><td data-l="TypeScript"><code>Record&lt;Level, RoomId[]&gt;</code></td></tr>
+          <tr><td data-l="Java"><code>Optional&lt;T&gt;</code>, nullable field</td><td data-l="TypeScript"><code>accent?: string</code>, <code>x ?? fallback</code>, <code>a?.b</code></td></tr>
+          <tr><td data-l="Java">Sealed interface with subtypes</td><td data-l="TypeScript">Tagged union: <code>{ kind: 'roomDone', ... } | { kind: 'houseDone', ... }</code></td></tr>
+          <tr><td data-l="Java"><code>list.stream().filter(...).map(...)</code></td><td data-l="TypeScript"><code>list.filter(...).map(...)</code></td></tr>
+          <tr><td data-l="Java"><code>static final int ROOM_SECONDS = 120</code></td><td data-l="TypeScript"><code>export const ROOM_SECONDS = 120</code></td></tr>
+          <tr><td data-l="Java"><code>import</code> by package</td><td data-l="TypeScript"><code>import { clearRoom } from './game/progress'</code> by file path</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div id="build">
+      <h2>Build and run, in Maven terms</h2>
+      <table class="stack">
+        <thead><tr><th>Maven / Spring</th><th>npm here</th></tr></thead>
+        <tbody>
+          <tr><td data-l="Maven"><code>mvn install</code> (fetch deps)</td><td data-l="npm"><code>npm ci</code></td></tr>
+          <tr><td data-l="Maven"><code>mvn spring-boot:run</code></td><td data-l="npm"><code>npm run dev</code> (opens on a local port, reloads on save)</td></tr>
+          <tr><td data-l="Maven"><code>mvn compile</code></td><td data-l="npm"><code>npm run typecheck</code></td></tr>
+          <tr><td data-l="Maven">Checkstyle / SpotBugs</td><td data-l="npm"><code>npm run lint</code> (ESLint)</td></tr>
+          <tr><td data-l="Maven"><code>mvn test</code></td><td data-l="npm"><code>npm test</code> (Vitest)</td></tr>
+          <tr><td data-l="Maven"><code>mvn package</code> → JAR/WAR</td><td data-l="npm"><code>npm run build</code> → <code>dist/</code> folder of static files</td></tr>
+          <tr><td data-l="Maven">Jenkins pipeline</td><td data-l="npm">GitHub Actions: <code>.github/workflows/pages.yml</code></td></tr>
+        </tbody>
+      </table>
+      <p style="margin-top:12px">There is no server to deploy. The built <code>index.html</code>, JavaScript and CSS are uploaded to GitHub Pages, much like serving files from Spring's <code>static/</code> folder with no controllers.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="docs">
+  <div class="wrap">
+    <h2>How to read the three design documents with this map</h2>
+    <div class="panel scroll">
+      <table class="stack">
+        <thead><tr><th>Document</th><th>Read it as</th><th>Translate these terms</th></tr></thead>
+        <tbody>
+          <tr><td data-l="Document"><b>High level design</b></td><td data-l="Read it as">A functional spec. Nothing React-specific: rules, screens, progression, rooms.</td><td data-l="Terms">"Screen" = a page; "saved data" = what you would put in a user table; "unlock" = a business rule in the service layer.</td></tr>
+          <tr><td data-l="Document"><b>Architecture</b></td><td data-l="Read it as">Your usual layer diagram, but every box runs in the browser.</td><td data-l="Terms">"App shell" = controller + session; "Screens" = JSPs; "Pure rules" = services; "Engines" = embedded JS widgets; "localStorage" = repository. "Props" flow down like Model attributes; callbacks flow up like form posts.</td></tr>
+          <tr><td data-l="Document"><b>Low level design</b></td><td data-l="Read it as">Class-by-class documentation, one file per "class".</td><td data-l="Terms">"Component" = view class; "phase state machine" = a status field on the controller; "effect" = lifecycle hook; "frame loop" = a timer that runs about 60 times a second.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="tour">
+  <div class="wrap grid2">
+    <div>
+      <h2>Reading order for the code</h2>
+      <ol>
+        <li><code>game/rooms.ts</code>: the reference data and constants. Pure TypeScript, reads like a Java config class.</li>
+        <li><code>game/progress.ts</code> and <code>progress.test.ts</code>: the service layer and its tests. Start here to learn the rules.</li>
+        <li><code>main.tsx</code> then <code>App.tsx</code>: the "Spring Boot main" and the controller. See how state is held and screens are switched.</li>
+        <li><code>screens/Simple.tsx</code>: the simplest views (Home, House, Rewards). Practise reading JSX.</li>
+        <li><code>screens/RoomScreen.tsx</code>: a richer view with its own state, a timer and overlays.</li>
+        <li><code>screens/RoomStage.tsx</code>: the bridge from React to the 3D engine.</li>
+        <li><code>three/RoomScene.ts</code>: the vanilla-JS-style engine. Familiar territory: a class, fields, listeners, a loop.</li>
+        <li><code>games/*</code>: the reward mini-games, same pattern again: rules in <code>*Logic.ts</code>, drawing in the component.</li>
+      </ol>
+    </div>
+    <div id="gotchas">
+      <h2>Gotchas when you come from Spring and JSP</h2>
+      <ul>
+        <li><b>Never change state in place.</b> <code>progress.best = 2</code> will not redraw anything. Always build a new object and pass it to the setter.</li>
+        <li><b>The component function runs many times.</b> Don't start timers or fetch data in its body; put that in <code>useEffect</code>.</li>
+        <li><b>Effects run twice in development.</b> React's StrictMode mounts, unmounts and remounts once to catch missing clean-up. That's why every effect here returns a clean-up function.</li>
+        <li><b>Stale values in callbacks.</b> A callback created earlier sees the values from that render. Where the latest value matters (the room clock), the code keeps it in a <code>useRef</code>.</li>
+        <li><b>No URL per screen.</b> Screens are state, not routes. Refreshing the page returns to Home; progress is restored from <code>localStorage</code>.</li>
+        <li><b>Everything is client-side.</b> Anything in the code or storage is visible to the player, which is fine here because there are no secrets or accounts.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer class="band"><div class="wrap">Komorebi for Spring developers · companion to the high level design, architecture and low level design documents (December 2026).</div></footer>
+</body>
+</html>

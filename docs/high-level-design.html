@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Komorebi High Level Design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  document to read: calm, every rule and number kept, scannable
+   IDEA   the game's own world: a sunlit Japanese house drawn in warm wood, tatami cream and the red put-away ring
+   PICTURE the core play loop drawn as a route through the house's rooms, with the 2-minute clock and the puppy party
+   COLOUR cream/deep-brown ground, wood #c99a6b support, leaf green for progress, ring red #e8473c as the one accent
+   TYPE   Nunito 900 (the game's face) for titles, Nunito Sans for text
+   LAYOUT title + conclusion over a full-width loop picture; then sections with text beside small graphics; stack under 600px */
+:root{color-scheme:light dark;--bg:light-dark(#fff8ee,#1d1611);--ink:light-dark(#3b3340,#f6ece0);--soft:light-dark(#6d6070,#c9bba9);--panel:light-dark(#fdf0dc,#2a2019);--line:light-dark(#ead8bd,#463627);--wood:light-dark(#c99a6b,#d7ab7d);--leaf:light-dark(#3a9a55,#6fcf87);--red:light-dark(#e8473c,#ff7a6e);--sky:light-dark(#dff2fb,#1e3440);--band:light-dark(#f4e2c6,#2b2018)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Nunito,system-ui,sans-serif;line-height:1.08;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);font-weight:900}
+h2{font-size:clamp(24px,3vw,32px);font-weight:900;margin-bottom:14px}
+h3{font-size:19px;font-weight:800;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.top{background:var(--band)}
+.lede{font-size:18.5px;max-width:62ch;margin-top:14px}
+.meta{color:var(--soft);font-size:14px;margin-top:10px}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-weight:700;font-size:14px;padding:8px 12px;border-radius:999px;background:var(--panel)}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--wood);color:#fff;outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+figure{margin:0}
+figcaption{color:var(--soft);font-size:14px;margin-top:8px}
+svg text{font-family:Nunito,system-ui,sans-serif}
+.loop svg{width:100%;height:auto;display:block}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.cards .panel h3{display:flex;gap:10px;align-items:center}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--wood)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:Nunito,sans-serif;font-weight:800}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+ul{margin:0 0 12px;padding-left:20px}li{margin-bottom:5px}
+.ladder{display:grid;gap:8px}
+.rung{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.rung b{font-family:Nunito,sans-serif;font-weight:900}
+.rung .bar{height:10px;border-radius:6px;background:var(--line);overflow:hidden}
+.rung .bar i{display:block;height:100%;background:var(--leaf)}
+.rung small{grid-column:1/-1;color:var(--soft);font-size:14px}
+.stars{color:#f2b51d;letter-spacing:2px;white-space:nowrap}
+.views svg{width:100%;height:auto}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--sky);margin:2px 4px 2px 0}
+footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);font-weight:700;flex:none}.rung{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.token{animation:walk 9s linear infinite}@keyframes walk{to{offset-distance:100%}}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <h1>Komorebi: high level design</h1>
+    <p class="lede">Komorebi is a browser game about tidying a small Japanese house. The player drags scattered things back to where they belong, one room at a time, against a 2-minute clock. Every tidy room ends in a puppy party with speed stars and a clear next goal, and tidying the house opens three reward games and the next level.</p>
+    <p class="meta">Live build: <a href="https://arun-batman.github.io/komorebi-v2/">arun-batman.github.io/komorebi-v2</a> · Source: github.com/arun-batman/komorebi-v2 · Companion pages: architecture diagram, low level design</p>
+  </div>
+</header>
+<nav class="scroll" aria-label="Sections">
+  <a href="#loop">Core loop</a><a href="#goals">Goals</a><a href="#rules">Rules</a><a href="#progress">Progression</a><a href="#screens">Screens</a><a href="#rooms">Rooms</a><a href="#interaction">Interaction</a><a href="#visual">Look and camera</a><a href="#mobile">Mobile</a><a href="#data">Saved data</a><a href="#limits">Constraints</a>
+</nav>
+
+<section class="band" id="loop">
+  <div class="wrap">
+    <h2>One loop drives the whole game: tidy a room, celebrate, go to the next</h2>
+    <figure class="loop">
+      <svg viewBox="0 0 1180 420" role="img" aria-label="The core loop: pick a room on the House screen, put every thing back within 2 minutes, see the puppy party with stars and the next goal, then go to the next room; tidying all four rooms opens the puppy dance, the rewards and the next level.">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker>
+          <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset="1" stop-color="#ffd166" stop-opacity="0"/></linearGradient>
+        </defs>
+        <g style="color:var(--ink)">
+          <!-- house roof backdrop -->
+          <path d="M40 150 L590 40 L1140 150 Z" fill="var(--wood)" opacity=".28"/>
+          <rect x="40" y="150" width="1100" height="230" rx="18" fill="var(--panel)" stroke="var(--line)" stroke-width="2"/>
+          <!-- stations -->
+          <g font-size="15" text-anchor="middle">
+            <g transform="translate(150,265)">
+              <rect x="-95" y="-70" width="190" height="140" rx="16" fill="var(--bg)" stroke="var(--wood)" stroke-width="3"/>
+              <rect x="-60" y="-48" width="52" height="38" rx="6" fill="#f6b8a8"/><rect x="8" y="-48" width="52" height="38" rx="6" fill="#bfe3c2"/>
+              <rect x="-60" y="-4" width="52" height="38" rx="6" fill="#fde2a0"/><rect x="8" y="-4" width="52" height="38" rx="6" fill="#bcd8f2"/>
+              <text y="58" font-weight="800" fill="currentColor">House screen</text>
+            </g>
+            <g transform="translate(445,265)">
+              <rect x="-110" y="-70" width="220" height="140" rx="16" fill="var(--bg)" stroke="var(--red)" stroke-width="3"/>
+              <rect x="-80" y="-52" width="160" height="10" rx="5" fill="var(--line)"/><rect x="-80" y="-52" width="110" height="10" rx="5" fill="var(--leaf)"/>
+              <text x="-92" y="-42" font-size="13" text-anchor="start" fill="currentColor" font-weight="800">2:00</text>
+              <ellipse cx="-30" cy="5" rx="26" ry="9" fill="none" stroke="var(--red)" stroke-width="4"/>
+              <rect x="30" y="-6" width="34" height="22" rx="5" fill="#e94f45"/><ellipse cx="47" cy="20" rx="24" ry="5" fill="#000" opacity=".18"/>
+              <text y="58" font-weight="800" fill="currentColor">Room run: drag N things home</text>
+            </g>
+            <g transform="translate(760,265)">
+              <rect x="-110" y="-70" width="220" height="140" rx="16" fill="var(--bg)" stroke="#f2b51d" stroke-width="3"/>
+              <text y="-26" font-size="30" fill="#f2b51d">★ ★ ★</text>
+              <circle cx="-40" cy="10" r="16" fill="#c98a4b"/><circle cx="0" cy="10" r="16" fill="#fdfaf5" stroke="var(--line)"/><circle cx="40" cy="10" r="16" fill="#a0673f"/>
+              <text y="58" font-weight="800" fill="currentColor">Puppy party + next goal</text>
+            </g>
+            <g transform="translate(1030,265)">
+              <rect x="-90" y="-70" width="180" height="140" rx="16" fill="var(--bg)" stroke="var(--leaf)" stroke-width="3"/>
+              <text y="-18" font-size="15" font-weight="800" fill="currentColor">Whole house tidy</text>
+              <text y="6" font-size="13.5" fill="currentColor">Spotless dance</text>
+              <text y="26" font-size="13.5" fill="currentColor">Rewards open</text>
+              <text y="46" font-size="13.5" fill="currentColor">Next level opens</text>
+            </g>
+          </g>
+          <!-- arrows -->
+          <g stroke="currentColor" stroke-width="2.5" fill="none" marker-end="url(#ar)">
+            <line x1="247" y1="265" x2="330" y2="265"/>
+            <line x1="557" y1="265" x2="645" y2="265"/>
+            <line x1="872" y1="265" x2="936" y2="265"/>
+            <path d="M760 336 C 760 400, 445 400, 445 338"/>
+            <path d="M445 192 C 445 160, 520 132, 560 118 M 330 128 C 380 150, 430 170, 440 190" stroke="var(--red)" stroke-dasharray="6 6"/>
+          </g>
+          <g font-size="13.5" fill="currentColor" text-anchor="middle">
+            <text x="288" y="252">pick room</text>
+            <text x="601" y="252">all back</text>
+            <text x="904" y="252">last room</text>
+            <text x="602" y="396">"Next: Kitchen →"</text>
+            <text x="580" y="104" fill="var(--red)">clock hits 0:00 → Try again</text>
+          </g>
+        </g>
+      </svg>
+      <figcaption>The player loop. A run is won when every thing is back before 0:00; losing only offers Try again, so no progress is ever taken away.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="goals">
+  <div class="wrap grid2">
+    <div>
+      <h2>Short, calm sessions that always end on a win</h2>
+      <p>The game is built for young players and casual adults on phones and laptops. A session is one room: about a minute of dragging, then a celebration. The design goals, in priority order:</p>
+      <ul>
+        <li><b>Readable at a glance.</b> Bright rooms, a red ring marks each thing's home, names listed under the room.</li>
+        <li><b>Physical and fair.</b> Things never pass through furniture; they ride over beds and tables and rest on surfaces with a grounded shadow.</li>
+        <li><b>Always a next step.</b> Every tidy room says what the next one unlocks and offers a one-tap "Next" button.</li>
+        <li><b>Works on a phone held upright.</b> The room turns sideways so its long side fills the screen.</li>
+        <li><b>No accounts, no server.</b> Progress lives in the browser; the game is a static site.</li>
+      </ul>
+    </div>
+    <div class="cards">
+      <div class="panel"><h3><span class="dot" style="background:var(--red)"></span>Player</h3><p>Children and families; one finger or a mouse; sessions of 1 to 5 minutes.</p></div>
+      <div class="panel"><h3><span class="dot" style="background:var(--leaf)"></span>Platform</h3><p>Any modern browser with WebGL. Phone, tablet and desktop, portrait or landscape.</p></div>
+      <div class="panel"><h3><span class="dot"></span>Tone</h3><p>Warm and gentle: soft daylight, puppies, confetti. Time pressure is mild (2 minutes) and failure is free.</p></div>
+      <div class="panel"><h3><span class="dot" style="background:#7fd8ff"></span>Non-goals</h3><p>No multiplayer, scores online, ads, purchases or sign-in.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="rules" style="background:var(--band)">
+  <div class="wrap">
+    <h2>Rules: three levels, a 2-minute clock and up to three stars a room</h2>
+    <div class="grid2">
+      <div class="panel scroll">
+        <h3>Levels</h3>
+        <table class="stack">
+          <thead><tr><th>Level</th><th class="n">Things per room</th><th class="n">Things per house</th><th>Opens when</th></tr></thead>
+          <tbody>
+            <tr><td data-l="Level">Level 1</td><td class="n" data-l="Per room">5</td><td class="n" data-l="Per house">20</td><td data-l="Opens">From the start</td></tr>
+            <tr><td data-l="Level">Level 2</td><td class="n" data-l="Per room">7</td><td class="n" data-l="Per house">28</td><td data-l="Opens">Level 1 house tidy</td></tr>
+            <tr><td data-l="Level">Level 3</td><td class="n" data-l="Per room">10</td><td class="n" data-l="Per house">40</td><td data-l="Opens">Level 2 house tidy</td></tr>
+          </tbody>
+        </table>
+        <p style="margin-top:12px">Each room defines 10 things ordered easiest first; a level takes the first 5, 7 or 10.</p>
+      </div>
+      <div class="panel scroll">
+        <h3>A room run</h3>
+        <table class="stack">
+          <thead><tr><th>Finish time</th><th>Stars</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td data-l="Finish">0:40 or less</td><td data-l="Stars"><span class="stars">★★★</span></td><td data-l="Meaning">A third of the clock</td></tr>
+            <tr><td data-l="Finish">0:41 to 1:20</td><td data-l="Stars"><span class="stars">★★☆</span></td><td data-l="Meaning">Two thirds of the clock</td></tr>
+            <tr><td data-l="Finish">1:21 to 2:00</td><td data-l="Stars"><span class="stars">★☆☆</span></td><td data-l="Meaning">Beat the clock</td></tr>
+            <tr><td data-l="Finish">Clock reaches 0:00</td><td data-l="Stars">none</td><td data-l="Meaning">Time's up, Try again</td></tr>
+          </tbody>
+        </table>
+        <p style="margin-top:12px">The best stars per room and level are kept, so replaying a tidy room can only raise its score. Each level is worth 12 stars.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="progress">
+  <div class="wrap grid2">
+    <div>
+      <h2>Progression: a ladder of unlocks that each room moves you up</h2>
+      <p>Rewards are spaced so that the first one arrives quickly and the bigger ones need the whole house. After each room the party names the next rung in words, for example "2 more rooms to unlock Sweep for Tatsu".</p>
+      <p>The rungs on Level 1 are shown on the right. On later levels the goal line counts down to the next level and finally to the puppy party for the last level.</p>
+      <h3 style="margin-top:20px">The three reward games</h3>
+      <ul>
+        <li><b>Sweep for Tatsu.</b> A 60-second broom game: swipe across the floor to wear down dust bunnies (16 to start, topped up as they run low). A dust bunny scores 1, a sparkly one 5. Best score kept.</li>
+        <li><b>Koro's Tidy Run.</b> An endless side-scroller: the puppy Koro hops over plants, chests and puddles, bounces on cushions and collects socks, balls and books, with 3 hearts.</li>
+        <li><b>Dress the bedroom.</b> Restyles the bedroom as classic, princess or space; the choice is kept and shown in the bedroom from then on.</li>
+      </ul>
+    </div>
+    <div class="ladder" aria-label="Unlock ladder for Level 1">
+      <div class="rung"><b>Room 1 tidy</b><span class="bar"><i style="width:25%"></i></span><small>5 things back. Party, stars, "2 more rooms to unlock Sweep for Tatsu".</small></div>
+      <div class="rung"><b>Room 2 tidy</b><span class="bar"><i style="width:50%"></i></span><small>10 things back house-wide: "You unlocked Sweep for Tatsu!" Choose your reward appears.</small></div>
+      <div class="rung"><b>Room 3 tidy</b><span class="bar"><i style="width:75%"></i></span><small>"1 more room to unlock Dress the bedroom and Koro's Tidy Run".</small></div>
+      <div class="rung"><b>House tidy</b><span class="bar"><i style="width:100%"></i></span><small>Full-screen Spotless dance, all three rewards, Level 2 opens.</small></div>
+      <div class="rung"><b>Levels 2 and 3</b><span class="bar"><i style="width:100%;background:var(--wood)"></i></span><small>Same loop with 7 and then 10 things; House tiles show stars and "★ x/12".</small></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="screens" style="background:var(--band)">
+  <div class="wrap">
+    <h2>Eight screens, one at a time</h2>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 1180 300" style="min-width:760px;width:100%;height:auto" role="img" aria-label="Screen map: Home leads to House; House leads to each Room and to Rewards; a Room leads to the next Room, to Rewards, or to the Dance when the house is finished; Rewards leads to Tatsu, Koro and Dress.">
+        <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+        <g style="color:var(--ink)" font-size="15" text-anchor="middle" font-weight="800">
+          <g fill="var(--panel)" stroke="var(--wood)" stroke-width="2.5">
+            <rect x="20" y="120" width="130" height="56" rx="14"/>
+            <rect x="210" y="120" width="130" height="56" rx="14"/>
+            <rect x="400" y="120" width="150" height="56" rx="14" stroke="var(--red)"/>
+            <rect x="630" y="40" width="130" height="56" rx="14"/>
+            <rect x="630" y="200" width="130" height="56" rx="14"/>
+            <rect x="840" y="30" width="140" height="50" rx="14"/>
+            <rect x="840" y="125" width="140" height="50" rx="14"/>
+            <rect x="840" y="220" width="140" height="50" rx="14"/>
+          </g>
+          <g fill="currentColor">
+            <text x="85" y="154">Home</text><text x="275" y="154">House</text><text x="475" y="154">Room</text>
+            <text x="695" y="74">Dance</text><text x="695" y="234">Rewards</text>
+            <text x="910" y="61">Tatsu</text><text x="910" y="156">Koro</text><text x="910" y="251">Dress</text>
+          </g>
+          <g stroke="currentColor" stroke-width="2" fill="none" marker-end="url(#ar2)">
+            <line x1="150" y1="148" x2="206" y2="148"/>
+            <line x1="340" y1="148" x2="396" y2="148"/>
+            <path d="M550 136 C 590 110, 600 80, 626 72"/>
+            <path d="M550 162 C 590 190, 600 220, 626 226"/>
+            <path d="M760 68 C 800 68, 790 210, 764 222"/>
+            <line x1="760" y1="222" x2="836" y2="62"/>
+            <line x1="760" y1="228" x2="836" y2="152"/>
+            <line x1="760" y1="234" x2="836" y2="244"/>
+            <path d="M440 176 C 420 230, 520 230, 505 180"/>
+            <path d="M340 168 C 420 280, 560 280, 626 240"/>
+          </g>
+          <g font-weight="600" font-size="13" fill="currentColor">
+            <text x="475" y="248">Next room</text>
+            <text x="600" y="102">house tidy</text>
+            <text x="300" y="250">Rewards (once open)</text>
+          </g>
+        </g>
+      </svg>
+      </div>
+      <figcaption>App state holds exactly one screen. Back buttons return to House (from a room), to Rewards (from a reward game) or to the first unfinished room (from Rewards before the house is done).</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="rooms">
+  <div class="wrap">
+    <h2>Four rooms, ten things each, listed easiest first</h2>
+    <div class="panel scroll">
+      <table class="stack">
+        <thead><tr><th>Room</th><th>Level 1 (first 5)</th><th>Added on Level 2</th><th>Added on Level 3</th><th>Furniture to ride over</th></tr></thead>
+        <tbody>
+          <tr><td data-l="Room"><b>Bedroom</b></td><td data-l="Level 1">Pillow, teddy bear, toy car, school bag, alarm clock</td><td data-l="Level 2">Ball, storybook</td><td data-l="Level 3">Snow globe, slippers, music box</td><td data-l="Furniture">Bed, nightstand, dresser, toy chest, wall shelf</td></tr>
+          <tr><td data-l="Room"><b>Living room</b></td><td data-l="Level 1">Cushion, teapot, vase, plant, zabuton</td><td data-l="Level 2">Remote, radio</td><td data-l="Level 3">Second cushion, game, basket</td><td data-l="Furniture">Sofa, low chabudai table, bookcase, side cabinet</td></tr>
+          <tr><td data-l="Room"><b>Kitchen</b></td><td data-l="Level 1">Kettle, rice cooker, fruit, pot, pet bowl</td><td data-l="Level 2">Plates, shopping list</td><td data-l="Level 3">Jar, lunch box, pan</td><td data-l="Furniture">Counter with sink and stove, open shelf, upper cupboards, fridge, table and stools, pantry shelf</td></tr>
+          <tr><td data-l="Room"><b>Entry</b></td><td data-l="Level 1">Rain boots, coat, keys, umbrella, backpack</td><td data-l="Level 2">Sneakers, flowers</td><td data-l="Level 3">Cap, mail, leash</td><td data-l="Furniture">Shoe shelf (getabako), console table, umbrella stand, coat stand, bench</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:14px">At the start of a run the level's things are scattered over a 4 × 3 grid in the room's open floor area, shuffled with a fixed seed per room so every visit looks the same. Each thing has one home slot (a shelf, a hook or a spot on the floor) marked by a red ring.</p>
+  </div>
+</section>
+
+<section class="band" id="interaction" style="background:var(--band)">
+  <div class="wrap grid2">
+    <div>
+      <h2>Interaction: pick up, carry over furniture, drop on the ring</h2>
+      <ul>
+        <li><b>Drag</b> a thing with a finger or mouse. It lifts, shows its name tag and follows the pointer across the floor.</li>
+        <li><b>Tap to place</b> also works: tap a thing to select it, then tap its ring.</li>
+        <li><b>Carrying respects furniture.</b> A top-down height map of the room says how tall the furniture is under the thing; it is carried just above that height, so it rides over a bed instead of through it.</li>
+        <li><b>Snap.</b> Released near its ring, the thing glides home, slides in under any shelf above, settles and bursts into sparkles. Released elsewhere, it drops back to its floor spot.</li>
+        <li><b>Input is locked</b> until Start is pressed and after the run ends, so the clock and the room never disagree.</li>
+      </ul>
+    </div>
+    <figure>
+      <svg viewBox="0 0 520 300" style="width:100%;height:auto" role="img" aria-label="Side view of carrying a toy car over a bed: the car rises to clear the bed top and comes down onto its ring on the toy chest.">
+        <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+        <g style="color:var(--ink)">
+          <rect x="0" y="250" width="520" height="12" fill="var(--wood)"/>
+          <rect x="150" y="170" width="170" height="80" rx="8" fill="#bcd8f2" stroke="currentColor" stroke-width="2"/>
+          <text x="235" y="215" text-anchor="middle" font-size="14" font-weight="800" fill="currentColor">Bed</text>
+          <rect x="390" y="190" width="100" height="60" rx="6" fill="#f08a3c" stroke="currentColor" stroke-width="2"/>
+          <text x="440" y="228" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">Toy chest</text>
+          <ellipse cx="440" cy="188" rx="30" ry="6" fill="none" stroke="var(--red)" stroke-width="4"/>
+          <path d="M60 238 C 100 200, 120 150, 160 146 L 320 146 C 360 146, 400 140, 436 176" fill="none" stroke="var(--leaf)" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#ar3)"/>
+          <rect x="40" y="226" width="44" height="22" rx="6" fill="#e94f45" stroke="currentColor" stroke-width="2"/>
+          <ellipse cx="62" cy="250" rx="26" ry="4" fill="#000" opacity=".25"/>
+          <rect x="216" y="124" width="44" height="22" rx="6" fill="#e94f45" opacity=".55"/>
+          <ellipse cx="238" cy="170" rx="34" ry="5" fill="#000" opacity=".12"/>
+          <g font-size="13" fill="currentColor">
+            <text x="238" y="112" text-anchor="middle">carried at bed height + gap</text>
+            <text x="238" y="190" text-anchor="middle" fill="var(--soft)">faint, wide shadow</text>
+            <text x="20" y="282">rests on floor, tight shadow</text>
+            <text x="380" y="282">snaps to ring</text>
+          </g>
+        </g>
+      </svg>
+      <figcaption>Carrying a toy car from the floor to the toy chest. The shadow stays on the surface under the thing, tight when resting and faint and wide when lifted.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="visual">
+  <div class="wrap">
+    <h2>Look and camera: a bright doll's house that turns to fit the screen</h2>
+    <div class="grid2">
+      <div>
+        <p>Rooms are built from rounded, soft-plastic shapes in warm wood, tatami and painted walls, with canvas-drawn textures for planks, tatami weave, tiles and shoji paper. The camera looks into a cut-away room from above.</p>
+        <ul>
+          <li><b>Front view</b> on landscape screens: the back wall faces the player, camera tilt and field of view adjust with the screen's shape.</li>
+          <li><b>Side view</b> on upright phones (screen narrower than 0.9 × its height): the room turns 90°, the wall nearest the camera is hidden, and wall decorations move to the far wall.</li>
+          <li><b>Light.</b> A warm key light sits nearly overhead with soft shadows; a lights switch dims the room to a blue night with the bedroom's fairy lights glowing.</li>
+          <li><b>Grounding.</b> Each thing rests exactly on its surface and has a soft oval contact shadow the size of its footprint.</li>
+        </ul>
+      </div>
+      <figure class="views">
+        <svg viewBox="0 0 520 260" role="img" aria-label="Front view on a wide screen versus side view on an upright phone, where the room is turned so its long side runs down the screen.">
+          <g style="color:var(--ink)" font-size="14" font-weight="800" text-anchor="middle">
+            <rect x="10" y="30" width="300" height="190" rx="14" fill="var(--panel)" stroke="var(--line)" stroke-width="2"/>
+            <path d="M50 190 L90 80 L230 80 L270 190 Z" fill="var(--wood)" opacity=".5"/>
+            <rect x="90" y="56" width="140" height="24" fill="#f6b8a8"/>
+            <text x="160" y="245" fill="currentColor">Front view (wide screens)</text>
+            <rect x="370" y="10" width="130" height="220" rx="16" fill="var(--panel)" stroke="var(--line)" stroke-width="2"/>
+            <path d="M392 200 L392 50 L470 40 L478 210 Z" fill="var(--wood)" opacity=".5"/>
+            <rect x="380" y="45" width="12" height="155" fill="#f6b8a8"/>
+            <text x="435" y="252" fill="currentColor">Side view (phones)</text>
+          </g>
+        </svg>
+        <figcaption>The view is chosen from the stage's aspect ratio and rebuilt when the screen is rotated or resized.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="mobile" style="background:var(--band)">
+  <div class="wrap grid2">
+    <div>
+      <h2>Mobile first: big targets, nothing overlapping</h2>
+      <ul>
+        <li>Header buttons collapse to 44 px icons on phones; titles shorten with an ellipsis instead of wrapping into the buttons.</li>
+        <li>Each thing has a generous invisible pick area, so small objects like keys are easy to grab with a finger.</li>
+        <li>The House screen fills the screen with a 2 × 2 grid of room pictures (4 across on sideways phones).</li>
+        <li>The party card compacts on short screens and hides the dogs on short landscape screens.</li>
+        <li>Verified at 320 × 568 (smallest common phone) through to desktop.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Accessibility</h2>
+      <ul>
+        <li>Every icon button has an aria-label; the timer is a <code>role="timer"</code> with a spoken label.</li>
+        <li>The party is a labelled dialog; star counts are read as "2 of 3 stars".</li>
+        <li>The list of things under the room turns green as each is placed, so progress never depends on the 3D view alone.</li>
+        <li>Confetti and dancing stop under reduced-motion settings.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="data">
+  <div class="wrap grid2">
+    <div>
+      <h2>Saved data: one small record in the browser</h2>
+      <p>There is no server. Progress is saved to <code>localStorage</code> after every change and read defensively on load: unknown or broken values fall back to a fresh start, and stars default to 1 for rooms saved before stars existed.</p>
+      <table class="stack">
+        <thead><tr><th>Key</th><th>Holds</th></tr></thead>
+        <tbody>
+          <tr><td data-l="Key"><code>komorebi.progress.v2</code></td><td data-l="Holds">Current level, rooms tidied per level, best level finished, dance shown per level, best stars per room and level</td></tr>
+          <tr><td data-l="Key"><code>komorebi.theme.v1</code></td><td data-l="Holds">Bedroom style: classic, princess or space</td></tr>
+          <tr><td data-l="Key">Best scores</td><td data-l="Holds">Top score for Sweep for Tatsu and for Koro's Tidy Run</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div id="limits">
+      <h2>Constraints and open questions</h2>
+      <ul>
+        <li><b>Static hosting.</b> GitHub Pages; every push to main is type-checked, linted, tested and deployed.</li>
+        <li><b>Progress is per browser.</b> Clearing site data or switching device starts over. Cloud save would need a backend.</li>
+        <li><b>WebGL required.</b> Very old devices cannot render the rooms.</li>
+        <li><b>Engagement tuning is open.</b> The star thresholds (40 s and 80 s) and the reward at 10 things are first guesses to test with players.</li>
+        <li><b>Ideas not built yet:</b> sound, a sticker book of stars, daily rooms, more rooms per level.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer class="band"><div class="wrap">Komorebi high level design · reflects the code at commit 43e8f72 (December 2026).</div></footer>
+</body>
+</html>

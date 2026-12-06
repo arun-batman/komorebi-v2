@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Komorebi Low Level Design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE  engineering reference: every module, export and rule, set to be scanned
+   IDEA   the house's storage cupboards: each source file is a labelled drawer with what it holds and who opens it
+   PICTURE a module map drawn as bars sized by lines of code, coloured by layer; then state machines and the carry algorithm drawn
+   COLOUR cream ground; wood for React, sky for engines, leaf for pure logic, ring red for the critical engine path
+   TYPE   Nunito 900 titles, Nunito Sans text, JetBrains Mono for code
+   LAYOUT title, summary and module map first; then one section per layer with module cards; deep dives with drawings beside text */
+:root{color-scheme:light dark;--bg:light-dark(#fff8ee,#1d1611);--ink:light-dark(#3b3340,#f6ece0);--soft:light-dark(#6d6070,#c9bba9);--panel:light-dark(#fdf0dc,#2a2019);--line:light-dark(#ead8bd,#463627);--wood:light-dark(#c99a6b,#d7ab7d);--woodf:light-dark(#f4e2c6,#3a2b1f);--leaf:light-dark(#3a9a55,#6fcf87);--leaff:light-dark(#e3f4e5,#1f3324);--sky:light-dark(#3d8fc4,#7cc4f0);--skyf:light-dark(#e2f1fa,#1c2f3b);--red:light-dark(#e8473c,#ff7a6e);--band:light-dark(#f4e2c6,#2b2018);--code:light-dark(#fffdf8,#15100c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Nunito,system-ui,sans-serif;line-height:1.08;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);font-weight:900}
+h2{font-size:clamp(24px,3vw,32px);font-weight:900;margin-bottom:14px}
+h3{font-size:19px;font-weight:800;margin:0 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.alt{background:var(--band)}
+.wrap{max-width:1180px;margin:0 auto}
+.lede{font-size:18.5px;max-width:66ch;margin-top:14px}
+.meta{color:var(--soft);font-size:14px}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-weight:700;font-size:14px;padding:8px 12px;border-radius:999px;background:var(--panel)}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--wood);color:#fff;outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+figure{margin:0}
+figcaption{color:var(--soft);font-size:14px;margin-top:8px}
+svg text{font-family:Nunito,system-ui,sans-serif}
+.scroll{overflow-x:auto}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13.5px}
+code{overflow-wrap:anywhere;background:var(--panel);padding:1px 5px;border-radius:5px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;line-height:1.5;margin:0 0 12px}
+pre code{background:none;padding:0;overflow-wrap:normal}
+.map{display:grid;gap:6px}
+.row{display:grid;grid-template-columns:15em minmax(0,1fr) 4em;gap:12px;align-items:center;font-size:14.5px}
+.row a{color:var(--ink);font-weight:700;text-decoration:none;font-family:"JetBrains Mono",monospace;font-size:13.5px}
+.row a:hover{text-decoration:underline}
+.bar{height:18px;border-radius:5px}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.r{background:var(--wood)}.e{background:var(--sky)}.p{background:var(--leaf)}.c{background:var(--soft);opacity:.6}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin-top:12px}
+.legend span{display:inline-flex;gap:8px;align-items:center}.legend i{width:16px;height:12px;border-radius:3px}
+.mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
+.mod{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--wood);border-radius:14px;padding:16px 18px}
+.mod.e{border-left-color:var(--sky)}.mod.p{border-left-color:var(--leaf)}.mod.k{border-left-color:var(--red)}
+.mod h3{font-family:"JetBrains Mono",monospace;font-size:16px;letter-spacing:0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mod h3 small{font-family:"Nunito Sans",sans-serif;color:var(--soft);font-weight:600;font-size:13px}
+.mod p{font-size:15.5px}
+.mod dl{margin:8px 0 0;display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:4px 10px;font-size:14.5px}
+.mod dt{font-weight:800;font-family:Nunito,sans-serif}.mod dd{margin:0}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:Nunito,sans-serif;font-weight:800}
+ol,ul{margin:0 0 12px;padding-left:22px}li{margin-bottom:6px}
+.steps{counter-reset:s;list-style:none;padding:0;display:grid;gap:8px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:10px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0}
+.steps li::before{content:counter(s);font-family:Nunito,sans-serif;font-weight:900;color:#fff;background:var(--sky);border-radius:50%;width:2em;height:2em;display:grid;place-items:center;font-size:14px}
+footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:11em minmax(0,1fr) 3.2em}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);font-weight:700;flex:none}.row{grid-template-columns:minmax(0,1fr) 3.2em}.row .bar{grid-column:1/-1;grid-row:2}}
+</style>
+</head>
+<body>
+<header class="band alt">
+  <div class="wrap">
+    <h1>Komorebi low level design: 24 source files in four layers</h1>
+    <p class="lede">This page goes file by file: what each module is responsible for, what it exports, who calls it, and how the tricky parts work (the timed run, carrying things over furniture, grounding shadows, the camera that turns for phones, and the saved-data model). About 6,400 lines in all, a quarter of them CSS.</p>
+    <p class="meta">Companion pages: high level design, architecture diagram · Code at commit 43e8f72 · Paths are relative to <code>src/</code></p>
+  </div>
+</header>
+<nav class="scroll" aria-label="Sections"><a href="#map">Module map</a><a href="#shell">App shell</a><a href="#screens">Screens</a><a href="#engine">3D engine</a><a href="#rules">Pure rules</a><a href="#games">Reward games</a><a href="#run">Timed run</a><a href="#items">Item states</a><a href="#carry">Carry and shadows</a><a href="#camera">Camera</a><a href="#model">Data model</a><a href="#tests">Tests</a></nav>
+
+<section class="band" id="map">
+  <div class="wrap">
+    <h2>Module map: the 3D engine and styles are the biggest pieces</h2>
+    <div class="map" id="mapRows" role="list" aria-label="Source files by lines of code"></div>
+    <div class="legend"><span><i class="r"></i>React shell and screens</span><span><i class="e"></i>Rendering engines</span><span><i class="p"></i>Pure logic</span><span><i class="c"></i>Styles and tests</span></div>
+  </div>
+</section>
+
+<section class="band alt" id="shell">
+  <div class="wrap">
+    <h2>App shell: one component owns the screen and the saved progress</h2>
+    <div class="mods">
+      <article class="mod"><h3>main.tsx <small>10 lines</small></h3><p>Entry point. Imports the bundled Nunito font and global styles and mounts <code>&lt;App/&gt;</code> in React strict mode.</p><dl><dt>Uses</dt><dd>App.tsx, styles.css</dd></dl></article>
+      <article class="mod"><h3>App.tsx <small>174 lines</small></h3>
+        <p>The screen state machine. Holds <code>screen</code> (a tagged union of 8 screens), <code>progress</code>, <code>lightsOn</code> and bedroom <code>theme</code>. Saves progress on every change and the theme separately.</p>
+        <dl><dt>Handlers</dt><dd><code>onCleared(room, s)</code> applies <code>clearRoom</code>; when the house is newly done and not yet celebrated, starts the Dance after 900 ms. <code>pickLevel</code>, <code>pickReward</code>, <code>finishDance</code>.</dd>
+        <dt>Keys</dt><dd>RoomScreen is keyed by <code>room-level</code>, so every visit starts a fresh clock.</dd>
+        <dt>Dev hook</dt><dd><code>window.__komorebi.fill(n)</code> tidies the first n rooms; <code>.reset()</code> starts over.</dd></dl></article>
+      <article class="mod"><h3>styles.css <small>1,551 lines</small></h3><p>All styling, plain CSS. Sections: tokens and buttons, header bar, home and house, room tiles, timer bar, overlays, the things list and sheet, the party, the dance, rewards cards, reward-game shell, then phone, short-screen, sideways and reduced-motion rules.</p><dl><dt>Notes</dt><dd>Phone rules hide button labels and use 44 px icon buttons; party compact rules come after the base party rules so they win.</dd></dl></article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="screens">
+  <div class="wrap">
+    <h2>Screens: React components that read Progress and report events</h2>
+    <div class="mods">
+      <article class="mod k"><h3>screens/RoomScreen.tsx <small>301 lines</small></h3>
+        <p>One timed run in one room. Phases <code>ready → running → won | lost</code>; a requestAnimationFrame tick advances the clock and asks <code>runResult</code> for the outcome. Renders the header, the m:ss timer bar (red in the last 10 s), the counter, <code>RoomStage</code>, the Start and Time's up overlays, the list of things and the next-step sheet.</p>
+        <dl><dt>RoomParty</dt><dd>Shown on a win when other rooms are left: confetti, three dancing puppies, stars, finish time, room checklist, "You unlocked Sweep for Tatsu!" when this room crossed 10 things, the <code>nextGoal</code> line, and buttons Next room, Choose your reward, Stay here.</dd>
+        <dt>Next room</dt><dd>The first unfinished room after this one in house order, wrapping round.</dd></dl></article>
+      <article class="mod"><h3>screens/Simple.tsx <small>246 lines</small></h3>
+        <p>The five light screens.</p>
+        <dl><dt>Home</dt><dd>House picture, Step inside, or Continue / Start the day over.</dd>
+        <dt>House</dt><dd>Level picker (stars "★ x/12", "N things a room" or Locked), hint with the next goal, 2 × 2 room tiles with ticks and stars.</dd>
+        <dt>Dance</dt><dd>Full-screen Spotless celebration; calls <code>onDone</code>.</dd>
+        <dt>Rewards</dt><dd>Three cards; locked ones say what opens them.</dd>
+        <dt>Dress</dt><dd>Tidy bedroom with input off and three style buttons.</dd></dl></article>
+      <article class="mod e"><h3>screens/RoomStage.tsx <small>73 lines</small></h3>
+        <p>The bridge between React and three.js. Creates a <code>RoomScene</code> in an effect keyed on room, theme and the joined item ids; disposes it on change or unmount. Pushes <code>placed</code>, <code>lightsOn</code> and <code>enabled</code> into the live scene and keeps the latest <code>onPlace</code> in a ref so the scene never holds a stale callback.</p>
+        <dl><dt>Dev hook</dt><dd><code>window.__komorebiStage</code> (dev builds only).</dd></dl></article>
+      <article class="mod"><h3>ui/art.tsx <small>257 lines</small></h3><p>Hand-drawn SVG art as components: <code>RoomArt</code> (one room for the House tiles), <code>HouseArt</code>, <code>TatsuArt</code> (moods), <code>PuppyArt</code> (coat, ear and collar colours), <code>KoroArt</code>, <code>DressArt</code> and a <code>Card</code> wrapper.</p></article>
+      <article class="mod"><h3>ui/LightButton.tsx <small>11 lines</small></h3><p>The light switch button: a drawn wall plate with a toggle, a text label that hides on phones, <code>aria-pressed</code> and an aria-label.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="engine">
+  <div class="wrap">
+    <h2>3D engine: one class runs the room, four modules build it</h2>
+    <div class="mods">
+      <article class="mod k"><h3>three/RoomScene.ts <small>788 lines</small></h3>
+        <p>Owns the WebGL renderer, camera, five lights, the room build, the height field, one runtime record per thing (<code>ItemRt</code>), rings, sparkles and the name tag. Runs its own frame loop.</p>
+        <dl><dt>Public</dt><dd><code>setPlaced</code>, <code>setLights</code>, <code>setEnabled</code>, <code>setOnPlace</code>, <code>screenOf(id, 'slot'|'item')</code>, <code>dispose</code></dd>
+        <dt>Setup</dt><dd><code>addItems</code> builds each thing, an invisible pick sphere, its floor pose (resting exactly on the floor), contact shadow and ring.</dd>
+        <dt>Input</dt><dd>Pointer down / move / up / cancel with pointer capture; drag or tap-to-place; drop tolerance <code>max(46 px, 7.5% of the short side)</code>.</dd>
+        <dt>Physics</dt><dd><code>measureFurniture</code>, <code>carryHeight</code>, <code>dragTo</code>, <code>keepAbove</code>, <code>updateContact</code>.</dd>
+        <dt>View</dt><dd><code>resize</code>, <code>fitCamera</code>, <code>setView</code>, <code>orientRing</code>, <code>applyLight</code>.</dd></dl></article>
+      <article class="mod e"><h3>three/furniture.ts <small>580 lines</small></h3>
+        <p><code>buildRoom(id, theme, view)</code> returns a <code>RoomBuild</code>: the root group plus lists the engine animates (fairy-light bulbs, glowing stickers, lamps and their lights, sky panes). Builders per room and shared helpers: shell, windows, andon lamp, rugs, framed art, stickers, holiday lights.</p>
+        <dl><dt>Textures</dt><dd>Planks, tatami, tiles, stone, shoji, drawn on canvases.</dd>
+        <dt>Views</dt><dd>Wall meshes are tagged <code>userData.wallSide</code> so the near wall can be hidden in the side view; <code>SIDE_CAMERA</code> says which side the camera sits on per room.</dd>
+        <dt>Themes</dt><dd>Bedroom classic, princess (drapes, front view only) and space.</dd></dl></article>
+      <article class="mod e"><h3>three/items.ts <small>377 lines</small></h3><p><code>makeItem(def)</code> builds one thing from its <code>kind</code> (44 kinds) with its colour and accent. Resting things sit on y = 0 of their own frame; wall things hang from their origin and face +z.</p></article>
+      <article class="mod e"><h3>three/kit.ts <small>133 lines</small></h3><p>Shape and material kit with caching: <code>mat</code>, <code>rbox</code> (rounded box with its base at y = 0), <code>cyl</code>, <code>sph</code>, <code>capsule</code>, <code>torus</code>, <code>plane</code>, <code>at</code>, <code>group</code>, <code>canvasTexture</code>. <code>isShared</code> lets disposal skip cached geometry and materials used by other rooms.</p></article>
+      <article class="mod p"><h3>three/heightField.ts <small>47 lines</small></h3><p>A top-down grid of furniture heights. <code>makeHeightField(x0, z0, x1, z1, cell, top)</code> samples a height function at each cell centre; <code>heightUnder(f, x, z, r)</code> returns the tallest cell inside a round footprint (with half a cell of slack). Pure and unit tested.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="rules">
+  <div class="wrap">
+    <h2>Pure rules: every game decision is a tested function</h2>
+    <div class="grid2">
+      <article class="mod p"><h3>game/rooms.ts <small>193 lines</small></h3>
+        <p>Static game content and constants: room size 8 × 6 × 3 m, four <code>RoomDef</code>s with 10 <code>ItemDef</code>s each (id, name, kind, colours, slot, ring orientation, placed yaw), mess zones and house order.</p>
+        <dl><dt>Levels</dt><dd><code>LEVEL_ITEMS {1: 5, 2: 7, 3: 10}</code>, <code>ROOM_SECONDS = 120</code>, <code>itemsFor(room, level)</code>, <code>houseItems(level)</code></dd>
+        <dt>Text</dt><dd><code>formatClock(s)</code> gives m:ss; <code>describeLimit()</code> gives "2 minutes"</dd>
+        <dt>Mess</dt><dd><code>rng(seed)</code> deterministic PRNG; <code>messLayout(room, items)</code> places things in a shuffled 4 × 3 grid with jitter and a random yaw</dd></dl></article>
+      <div class="panel scroll">
+        <h3>game/progress.ts <small style="color:var(--soft);font-weight:600">167 lines</small></h3>
+        <table class="stack">
+          <thead><tr><th>Function</th><th>Rule</th></tr></thead>
+          <tbody>
+            <tr><td data-l="Function"><code>starsFor(s)</code></td><td data-l="Rule">3 if s ≤ 40, 2 if s ≤ 80, else 1</td></tr>
+            <tr><td data-l="Function"><code>clearRoom(p, room, s)</code></td><td data-l="Rule">Marks the room tidy on this level, keeps the best stars, raises <code>best</code> when the house is done</td></tr>
+            <tr><td data-l="Function"><code>runResult(placed, total, t)</code></td><td data-l="Rule">won if all placed, lost if t ≥ 120, else running</td></tr>
+            <tr><td data-l="Function"><code>rewardsOpen(p)</code></td><td data-l="Rule">A house finished, or 10 things placed on this level</td></tr>
+            <tr><td data-l="Function"><code>isRewardPlayable(p, r)</code></td><td data-l="Rule">Tatsu: rewards open; Dress and Koro: a house finished</td></tr>
+            <tr><td data-l="Function"><code>nextGoal(p)</code></td><td data-l="Rule">Rooms to Tatsu, then to Dress and Koro, then to the next level, then to the puppy party</td></tr>
+            <tr><td data-l="Function"><code>roomPrompt(p, room)</code></td><td data-l="Rule">none, roomDone (other rooms, reward open?) or houseDone (next level?)</td></tr>
+            <tr><td data-l="Function"><code>isLevelOpen</code>, <code>setLevel</code>, <code>nextLevel</code></td><td data-l="Rule">Level n opens once level n−1's house is done</td></tr>
+            <tr><td data-l="Function"><code>levelStars</code>, <code>totalPlaced</code>, <code>unfinishedRooms</code></td><td data-l="Rule">Counts for the House screen and the party</td></tr>
+            <tr><td data-l="Function"><code>parseProgress</code>, <code>loadProgress</code>, <code>saveProgress</code></td><td data-l="Rule">Defensive JSON parse; storage errors ignored</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="games">
+  <div class="wrap">
+    <h2>Reward games: a canvas each, with their rules split out for tests</h2>
+    <div class="mods">
+      <article class="mod"><h3>games/GameShell.tsx <small>121 lines</small></h3><p>Shared frame for both games: header with back button, score pills, the stage and an overlay card. Hooks <code>useCanvasSize</code> (canvas at device resolution, follows its parent) and <code>useBest(key)</code> (best score in <code>komorebi.best.&lt;key&gt;</code>). Ink drawing helpers <code>inkPath</code>, <code>ellipse</code>, <code>roundRect</code>.</p></article>
+      <article class="mod"><h3>games/Tatsu.tsx <small>362 lines</small></h3><p>Sweep for Tatsu. A 60-second round on a wooden floor; the pointer drags a broom; dust is drawn as fuzzy bunnies; Tatsu cheers in the corner. Tops up 10 more dust when fewer than 6 are left.</p></article>
+      <article class="mod p"><h3>games/tatsuLogic.ts <small>71 lines</small></h3><p><code>spawnDust(n, w, h, rand, sparkle = 0.08)</code> scatters dust clear of Tatsu's corner. <code>sweep(dust, a, b, r = 34)</code> wears down every bunny within the broom's reach by the stroke length; cleared ones score 1, sparkly ones 5.</p></article>
+      <article class="mod"><h3>games/Koro.tsx <small>447 lines</small></h3><p>Koro's Tidy Run. A side-scrolling hallway with parallax, a round Shiba puppy, tap or space to hop, three hearts, pick-up pops and a game-over card with the best score.</p></article>
+      <article class="mod p"><h3>games/koroLogic.ts <small>157 lines</small></h3><p><code>step(s, dt, viewW, rand)</code>: speed climbs from 300 to 560 px/s; gravity 2300; hop 860, cushion bounce 1080. Socks, balls and books score 10; a cushion bounce scores 5; plants, chests and puddles cost a heart, then 1.3 s of safety. Distance adds a point per 40 px. <code>spawnPattern</code> makes each beat of the hallway.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="run">
+  <div class="wrap grid2">
+    <div>
+      <h2>The timed run is a four-phase state machine in RoomScreen</h2>
+      <p>The clock is measured, not counted: the start time is kept in a ref and each animation frame computes elapsed seconds from <code>performance.now()</code>, so a slow phone cannot stretch the 2 minutes.</p>
+      <p>Placing a thing updates a ref first and state second, so the win check sees the latest count even inside the same frame. A win stops the clock at the exact finish time, which <code>clearRoom</code> turns into stars.</p>
+      <p>A room that is already tidy on this level opens straight into <b>won</b> with every thing placed, showing the sheet instead of a new run.</p>
+    </div>
+    <figure>
+      <svg viewBox="0 0 520 330" style="width:100%;height:auto" role="img" aria-label="RoomScreen phases: ready goes to running on Start; running goes to won when every thing is placed, or to lost when the clock reaches 2:00; lost goes back to running on Try again; already tidy rooms open in won.">
+        <defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+        <g style="color:var(--ink)" font-size="15" text-anchor="middle">
+          <g font-weight="800">
+            <rect x="20" y="130" width="110" height="54" rx="27" fill="var(--panel)" stroke="var(--wood)" stroke-width="2.5"/><text x="75" y="162" fill="currentColor">ready</text>
+            <rect x="200" y="130" width="120" height="54" rx="27" fill="var(--skyf)" stroke="var(--sky)" stroke-width="2.5"/><text x="260" y="162" fill="currentColor">running</text>
+            <rect x="400" y="40" width="100" height="54" rx="27" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2.5"/><text x="450" y="72" fill="currentColor">won</text>
+            <rect x="400" y="220" width="100" height="54" rx="27" fill="var(--panel)" stroke="var(--red)" stroke-width="2.5"/><text x="450" y="252" fill="currentColor">lost</text>
+          </g>
+          <g stroke="currentColor" stroke-width="2" fill="none" marker-end="url(#m1)">
+            <line x1="130" y1="157" x2="196" y2="157"/>
+            <path d="M320 145 C 360 120, 370 80, 396 70"/>
+            <path d="M320 170 C 360 195, 370 235, 396 244"/>
+            <path d="M400 262 C 300 300, 250 240, 258 188"/>
+            <path d="M450 18 C 450 10, 450 10, 450 36"/>
+          </g>
+          <g font-size="13" fill="currentColor">
+            <text x="163" y="148">Start</text>
+            <text x="352" y="96">all placed</text><text x="352" y="112">onCleared(t)</text>
+            <text x="372" y="214">t ≥ 2:00</text>
+            <text x="300" y="305">Try again</text>
+            <text x="450" y="14" fill="var(--soft)">already tidy</text>
+          </g>
+          <text x="450" y="112" font-size="12.5" fill="currentColor">party or sheet</text>
+        </g>
+      </svg>
+      <figcaption>Input to the 3D room is enabled only while <b>running</b>.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band alt" id="items">
+  <div class="wrap grid2">
+    <figure>
+      <svg viewBox="0 0 520 300" style="width:100%;height:auto" role="img" aria-label="Item states in RoomScene: floor goes to held on pointer down or tap; held goes back to floor when released away from the ring, or to placed when released near the ring; while held, the snapped flag is set when the pointer is within the drop tolerance of the ring; placed goes to floor only if the placed list shrinks.">
+        <defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+        <g style="color:var(--ink)" font-size="15" text-anchor="middle">
+          <g font-weight="800">
+            <rect x="20" y="120" width="110" height="54" rx="27" fill="var(--panel)" stroke="var(--wood)" stroke-width="2.5"/><text x="75" y="152" fill="currentColor">floor</text>
+            <rect x="200" y="100" width="130" height="94" rx="22" fill="var(--skyf)" stroke="var(--sky)" stroke-width="2.5"/><text x="265" y="136" fill="currentColor">held</text>
+            <rect x="214" y="150" width="102" height="30" rx="15" fill="var(--bg)" stroke="var(--red)" stroke-width="2" stroke-dasharray="5 4"/><text x="265" y="170" font-size="13" fill="currentColor">snapped?</text>
+            <rect x="400" y="120" width="100" height="54" rx="27" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2.5"/><text x="450" y="152" fill="currentColor">placed</text>
+          </g>
+          <g stroke="currentColor" stroke-width="2" fill="none" marker-end="url(#m2)">
+            <path d="M130 136 C 160 110, 170 110, 196 118"/>
+            <path d="M200 176 C 170 196, 160 196, 132 162"/>
+            <line x1="330" y1="147" x2="396" y2="147"/>
+            <path d="M450 174 C 450 260, 75 260, 75 178"/>
+          </g>
+          <g font-size="13" fill="currentColor">
+            <text x="163" y="98">hold()</text>
+            <text x="163" y="214">release()</text>
+            <text x="364" y="138">place()</text>
+            <text x="262" y="252">setPlaced() without it</text>
+          </g>
+        </g>
+      </svg>
+      <figcaption>Each state sets targets (position, yaw, tilt, scale); the frame loop eases toward them, so every change animates.</figcaption>
+    </figure>
+    <div>
+      <h2>Item states: floor, held, placed, plus a snapped flag</h2>
+      <table class="stack">
+        <thead><tr><th>State</th><th>Target pose</th></tr></thead>
+        <tbody>
+          <tr><td data-l="State">floor</td><td data-l="Target">Its mess spot, standing on its base on the floor, random yaw, scale 1</td></tr>
+          <tr><td data-l="State">held</td><td data-l="Target">Lifted 0.4 m, placed yaw, scale 1.12, then follows the pointer; bobs gently when held by tap</td></tr>
+          <tr><td data-l="State">held + snapped</td><td data-l="Target">Pointer within drop tolerance: hovers 0.12 m over its slot</td></tr>
+          <tr><td data-l="State">placed</td><td data-l="Target">Exactly on its slot; pops from scale 1.25 to 1; 14 sparkles; ring hidden; <code>onPlace(id)</code> fires once</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="carry">
+  <div class="wrap">
+    <h2>Carrying over furniture and grounding shadows</h2>
+    <div class="grid2">
+      <div>
+        <h3>1. Measure the furniture once</h3>
+        <p><code>measureFurniture</code> casts a ray straight down from 2.05 m at the centre of every 10 cm cell of the 8 × 6 m floor and records the first surface hit. Upper cupboards and lamps above 2.05 m are ignored so things pass under them. The result is rebuilt only when the view changes.</p>
+        <h3>2. Carry at the height of what is underneath</h3>
+        <p><code>carryHeight = heightUnder(field, x, z, radius × 1.12) + 0.14 m</code>. <code>dragTo</code> intersects the pointer ray with a horizontal plane at that height, re-measures the height at the hit point and repeats up to three times, so the thing stays under the finger even as it climbs onto a bed.</p>
+        <h3>3. Never cut through a side</h3>
+        <p>Each frame, after easing toward its target, <code>keepAbove</code> checks the thing's new spot. If it would be below the clearance it rises in place (up to 0.25 m a frame) before moving on. Heading to its own slot the clearance is capped at the slot height so it can slide in under a shelf.</p>
+        <h3>4. Ground it with a contact shadow</h3>
+        <p><code>updateContact</code> places a soft oval under the thing, sized to its footprint × 1.3, turned with its yaw and centred under its middle. It sits on the slot (placed or snapped) or on the surface below; as the thing lifts it fades and grows up to 1.8×. The key light's cast shadows add the directional shadow on top.</p>
+      </div>
+      <figure>
+        <svg viewBox="0 0 520 470" style="width:100%;height:auto" role="img" aria-label="Top-down height field: a grid of cells, darker where furniture is taller. A round footprint around a carried thing covers several cells; the tallest cell under it sets the carry height.">
+          <g style="color:var(--ink)">
+            <g id="cells"></g>
+            <circle cx="300" cy="190" r="62" fill="none" stroke="var(--red)" stroke-width="3"/>
+            <circle cx="300" cy="190" r="6" fill="var(--red)"/>
+            <g font-size="13.5" fill="currentColor" font-weight="700">
+              <text x="40" y="420">0 m floor</text>
+              <text x="190" y="420">0.45 m bed</text>
+              <text x="360" y="420">0.72 m chest</text>
+              <text x="40" y="450" font-weight="600">Red circle: footprint × 1.12. Its tallest cell (bed) sets the carry height.</text>
+            </g>
+            <rect x="20" y="408" width="14" height="14" rx="3" fill="var(--panel)" stroke="var(--line)"/>
+            <rect x="170" y="408" width="14" height="14" rx="3" fill="#a9cbe8"/>
+            <rect x="340" y="408" width="14" height="14" rx="3" fill="#f08a3c"/>
+          </g>
+        </svg>
+        <figcaption>A simplified height field around the bed and toy chest, one square per 10 cm cell (drawn larger here).</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="camera">
+  <div class="wrap grid2">
+    <div>
+      <h2>The camera fits the room to any screen</h2>
+      <p><code>fitCamera</code> chooses a direction, then binary-searches the distance at which all corners of the room box fit in the frame (98.5% wide, 97% tall), then shifts the look-at point so the spare margin is split evenly. It repeats the centring up to four times.</p>
+      <p>When the stage's width ÷ height drops below 0.9 the engine switches to the side view: it rebuilds the furniture for that view, hides the near wall, re-measures the height field and turns wall rings to face the camera.</p>
+    </div>
+    <div class="panel scroll">
+      <table class="stack">
+        <thead><tr><th>Setting</th><th>Front view</th><th>Side view</th></tr></thead>
+        <tbody>
+          <tr><td data-l="Setting">Used when</td><td data-l="Front">width ÷ height ≥ 0.9</td><td data-l="Side">width ÷ height &lt; 0.9</td></tr>
+          <tr><td data-l="Setting">Field of view</td><td data-l="Front">26° to 30° (squarer to wider)</td><td data-l="Side">20°</td></tr>
+          <tr><td data-l="Setting">Looks down at</td><td data-l="Front">48° to 27°</td><td data-l="Side">60°</td></tr>
+          <tr><td data-l="Setting">Direction</td><td data-l="Front">From the front (+z)</td><td data-l="Side">From the left or right per room</td></tr>
+          <tr><td data-l="Setting">Hidden</td><td data-l="Front">Nothing</td><td data-l="Side">Wall nearest the camera</td></tr>
+          <tr><td data-l="Setting">Key light</td><td data-l="Front" colspan="2">(1.2, 10, 3), 2048 px soft shadow map, normal bias 0.008</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="model">
+  <div class="wrap grid2">
+    <div>
+      <h2>Data model</h2>
+<pre><code>interface ItemDef {
+  id: string; name: string; kind: ItemKind;
+  color: string; accent?: string;
+  slot: [x, y, z];        // y = surface or hook
+  orient?: 'flat' | 'wall';
+  rotY?: number;          // yaw when placed
+}
+interface RoomDef {
+  id: RoomId; name: string;
+  messZone: [x0, z0, x1, z1];
+  items: ItemDef[];       // 10, easiest first
+}</code></pre>
+      <p>Room coordinates are metres, origin at the floor centre, x across (8 m), z toward the viewer (6 m), y up (3 m).</p>
+    </div>
+    <div>
+<pre><code>interface Progress {
+  level: 1 | 2 | 3;
+  cleared: Record&lt;Level, RoomId[]&gt;;
+  best: 0 | Level;           // highest house done
+  celebrated: Record&lt;Level, boolean&gt;;
+  stars: Record&lt;Level,
+    Partial&lt;Record&lt;RoomId, 1 | 2 | 3&gt;&gt;&gt;;
+}
+// localStorage "komorebi.progress.v2"
+// localStorage "komorebi.theme.v1"
+// localStorage "komorebi.best.tatsu" | ".koro"</code></pre>
+      <p><code>parseProgress</code> accepts only known rooms and levels, recomputes <code>best</code> from finished houses, clears <code>celebrated</code> for unfinished levels, gives cleared rooms 1 star if none was saved, and never throws.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="frame">
+  <div class="wrap grid2">
+    <div>
+      <h2>One engine frame, in order</h2>
+      <ol class="steps">
+        <li>Clamp the time step to 50 ms so a paused tab does not jump.</li>
+        <li>Blend light levels toward day or night; twinkle the fairy lights.</li>
+        <li>For each thing: ease position, yaw, tilt and scale toward targets; <code>keepAbove</code>; <code>updateContact</code>; bob if held by tap.</li>
+        <li>Show the name tag over the thing being dragged or selected.</li>
+        <li>Pulse the rings; hide the rings of placed things.</li>
+        <li>Move and fade sparkles; dispose them when spent.</li>
+        <li>Render.</li>
+      </ol>
+    </div>
+    <div id="tests">
+      <h2>Tests: 43 cases on the pure modules</h2>
+      <table class="stack">
+        <thead><tr><th>File</th><th class="n">Tests</th><th>Covers</th></tr></thead>
+        <tbody>
+          <tr><td data-l="File"><code>game/rooms.test.ts</code></td><td class="n" data-l="Tests">20</td><td data-l="Covers">10 things per room, unique ids, slots inside the room, levels, clock text, mess inside its zone</td></tr>
+          <tr><td data-l="File"><code>game/progress.test.ts</code></td><td class="n" data-l="Tests">12</td><td data-l="Covers">Clearing, best stars, level unlocks, rewards, goals, prompts, win and loss, parsing old or broken saves</td></tr>
+          <tr><td data-l="File"><code>games/games.test.ts</code></td><td class="n" data-l="Tests">8</td><td data-l="Covers">Sweeping and scoring; Koro hops, pick-ups, hazards and game over</td></tr>
+          <tr><td data-l="File"><code>three/heightField.test.ts</code></td><td class="n" data-l="Tests">3</td><td data-l="Covers">Sampling, footprint maximum, edges</td></tr>
+        </tbody>
+      </table>
+      <p>The 3D behaviour (no passing through furniture, grounded shadows, layouts at 320 × 568) was checked in the browser using the dev hooks.</p>
+    </div>
+  </div>
+</section>
+
+<footer class="band"><div class="wrap">Komorebi low level design · reflects the code at commit 43e8f72 (December 2026).</div></footer>
+<script>
+{
+  const files = [
+    ['styles.css', 1551, 'c', 'shell'], ['three/RoomScene.ts', 788, 'e', 'engine'], ['three/furniture.ts', 580, 'e', 'engine'],
+    ['games/Koro.tsx', 447, 'r', 'games'], ['three/items.ts', 377, 'e', 'engine'], ['games/Tatsu.tsx', 362, 'r', 'games'],
+    ['screens/RoomScreen.tsx', 301, 'r', 'screens'], ['ui/art.tsx', 257, 'r', 'screens'], ['screens/Simple.tsx', 246, 'r', 'screens'],
+    ['game/rooms.ts', 193, 'p', 'rules'], ['App.tsx', 174, 'r', 'shell'], ['game/progress.ts', 167, 'p', 'rules'],
+    ['games/koroLogic.ts', 157, 'p', 'games'], ['game/progress.test.ts', 152, 'c', 'tests'], ['three/kit.ts', 133, 'e', 'engine'],
+    ['games/GameShell.tsx', 121, 'r', 'games'], ['screens/RoomStage.tsx', 73, 'e', 'screens'], ['games/games.test.ts', 72, 'c', 'tests'],
+    ['games/tatsuLogic.ts', 71, 'p', 'games'], ['three/heightField.ts', 47, 'p', 'engine'], ['game/rooms.test.ts', 45, 'c', 'tests'],
+    ['three/heightField.test.ts', 25, 'c', 'tests'], ['ui/LightButton.tsx', 11, 'r', 'screens'], ['main.tsx', 10, 'r', 'shell']
+  ];
+  const max = files[0][1];
+  document.getElementById('mapRows').innerHTML = files.map(([f, n, k, sec]) =>
+    `<div class="row" role="listitem"><a href="#${sec}">${f}</a><span class="bar ${k}" style="width:${Math.max(1.5, n / max * 100)}%"></span><span class="n">${n.toLocaleString('en')}</span></div>`).join('');
+
+  // Height field sketch: bed (0.45 m) and toy chest (0.72 m) on a 20 x 13 grid.
+  const g = document.getElementById('cells');
+  const C = 24, X0 = 20, Y0 = 20, cols = 20, rows = 15;
+  let out = '';
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const bed = i >= 7 && i <= 14 && j >= 2 && j <= 9;
+    const chest = i >= 15 && i <= 18 && j >= 9 && j <= 12;
+    const fill = chest ? '#f08a3c' : bed ? '#a9cbe8' : 'var(--panel)';
+    out += `<rect x="${X0 + i * C}" y="${Y0 + j * C}" width="${C - 2}" height="${C - 2}" rx="3" fill="${fill}" stroke="var(--line)" stroke-width="1"/>`;
+  }
+  g.innerHTML = out;
+}
+</script>
+</body>
+</html>

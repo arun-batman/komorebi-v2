@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Komorebi Architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  technical diagram for colleagues: exact, labelled, calm
+   IDEA   a cut-away of the house as a stack of floors: delivery outside, app shell, screens, engines, pure rules, the browser's storage at the base
+   PICTURE one large layered system diagram with labelled arrows, then the request path of "put the last thing back" and the deploy pipeline
+   COLOUR cream ground, wood for layers, leaf green for pure logic, sky for three.js and canvas, ring red only for the critical path
+   TYPE   Nunito 900 titles, Nunito Sans text
+   LAYOUT title and one-line finding over the full-width diagram; legend and rules beside; sections below stack on phones */
+:root{color-scheme:light dark;--bg:light-dark(#fff8ee,#1d1611);--ink:light-dark(#3b3340,#f6ece0);--soft:light-dark(#6d6070,#c9bba9);--panel:light-dark(#fdf0dc,#2a2019);--line:light-dark(#ead8bd,#463627);--wood:light-dark(#c99a6b,#d7ab7d);--woodf:light-dark(#f4e2c6,#3a2b1f);--leaf:light-dark(#3a9a55,#6fcf87);--leaff:light-dark(#e3f4e5,#1f3324);--sky:light-dark(#3d8fc4,#7cc4f0);--skyf:light-dark(#e2f1fa,#1c2f3b);--red:light-dark(#e8473c,#ff7a6e);--band:light-dark(#f4e2c6,#2b2018)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Nunito,system-ui,sans-serif;line-height:1.08;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);font-weight:900}
+h2{font-size:clamp(24px,3vw,32px);font-weight:900;margin-bottom:14px}
+h3{font-size:19px;font-weight:800;margin:0 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.top{background:var(--band)}
+.lede{font-size:18.5px;max-width:66ch;margin-top:14px}
+.meta{color:var(--soft);font-size:14px}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-weight:700;font-size:14px;padding:8px 12px;border-radius:999px;background:var(--panel)}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--wood);color:#fff;outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+figure{margin:0}
+figcaption{color:var(--soft);font-size:14px;margin-top:8px;max-width:80ch}
+.scroll{overflow-x:auto}
+.dia{min-width:860px;width:100%;height:auto;display:block}
+svg text{font-family:Nunito,system-ui,sans-serif}
+.legend{display:flex;flex-wrap:wrap;gap:10px 18px;margin:14px 0 0;font-size:14px}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.sw{width:18px;height:14px;border-radius:4px;border:2px solid}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:Nunito,sans-serif;font-weight:800}
+code{font-size:.92em;overflow-wrap:anywhere}
+ol,ul{margin:0 0 12px;padding-left:22px}li{margin-bottom:6px}
+footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);font-weight:700;flex:none}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <h1>Komorebi architecture: a static web app with one 3D engine and pure game rules</h1>
+    <p class="lede">Everything runs in the player's browser. React holds the screens and the saved progress; a single three.js class draws and animates each room; the rules (levels, timer, stars, unlocks) are plain TypeScript functions with tests. GitHub Actions builds the site and GitHub Pages serves it. There is no backend and no account.</p>
+    <p class="meta">Companion pages: high level design, low level design · Code at commit 43e8f72</p>
+  </div>
+</header>
+<nav class="scroll" aria-label="Sections"><a href="#system">System diagram</a><a href="#rules">Dependency rules</a><a href="#flow">Runtime flow</a><a href="#lifecycle">Scene lifecycle</a><a href="#deploy">Build and deploy</a><a href="#stack">Tech stack</a><a href="#quality">Quality attributes</a></nav>
+
+<section class="band" id="system">
+  <div class="wrap">
+    <h2>The system, from hosting down to the browser's storage</h2>
+    <figure>
+      <div class="scroll">
+      <svg class="dia" viewBox="0 0 1180 760" role="img" aria-label="Layered architecture. GitHub Pages serves the static bundle to the browser. In the browser, main.tsx mounts App, which owns the current screen and the Progress state. App renders one screen: Home, House, Rewards, Dress, Dance, RoomScreen, Tatsu or Koro. RoomScreen and Dress render RoomStage, which owns one RoomScene, the three.js engine built from furniture, items, kit and heightField. Tatsu and Koro draw on a 2D canvas through GameShell. Screens call pure modules rooms.ts, progress.ts, tatsuLogic and koroLogic. progress.ts and App read and write localStorage.">
+        <defs>
+          <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--red)"/></marker>
+        </defs>
+        <g style="color:var(--ink)">
+          <!-- layer labels -->
+          <g font-size="13" font-weight="800" fill="var(--soft)">
+            <text x="20" y="40">HOSTING</text><text x="20" y="140">APP SHELL</text><text x="20" y="262">SCREENS</text><text x="20" y="418">ENGINES</text><text x="20" y="578">PURE RULES</text><text x="20" y="712">BROWSER</text>
+          </g>
+          <!-- layer bands -->
+          <g fill="var(--panel)" stroke="var(--line)" stroke-width="1.5">
+            <rect x="120" y="14" width="1040" height="64" rx="12"/>
+            <rect x="120" y="98" width="1040" height="80" rx="12"/>
+            <rect x="120" y="198" width="1040" height="128" rx="12"/>
+            <rect x="120" y="346" width="1040" height="172" rx="12"/>
+            <rect x="120" y="538" width="1040" height="110" rx="12"/>
+            <rect x="120" y="668" width="1040" height="76" rx="12"/>
+          </g>
+          <!-- hosting -->
+          <g font-size="14" font-weight="800" text-anchor="middle">
+            <rect x="150" y="26" width="220" height="40" rx="10" fill="var(--woodf)" stroke="var(--wood)" stroke-width="2"/><text x="260" y="51" fill="currentColor">GitHub repo (main)</text>
+            <rect x="470" y="26" width="240" height="40" rx="10" fill="var(--woodf)" stroke="var(--wood)" stroke-width="2"/><text x="590" y="51" fill="currentColor">GitHub Actions: check + build</text>
+            <rect x="810" y="26" width="320" height="40" rx="10" fill="var(--woodf)" stroke="var(--wood)" stroke-width="2"/><text x="970" y="51" fill="currentColor">GitHub Pages: index.html, JS, CSS</text>
+          </g>
+          <!-- shell -->
+          <g font-size="14" text-anchor="middle">
+            <rect x="150" y="112" width="200" height="52" rx="10" fill="var(--woodf)" stroke="var(--wood)" stroke-width="2"/><text x="250" y="135" font-weight="800" fill="currentColor">main.tsx</text><text x="250" y="154" font-size="12.5" fill="currentColor">mounts React, font</text>
+            <rect x="430" y="108" width="460" height="60" rx="10" fill="var(--woodf)" stroke="var(--wood)" stroke-width="2.5"/><text x="660" y="133" font-weight="800" fill="currentColor">App.tsx</text><text x="660" y="154" font-size="12.5" fill="currentColor">screen state machine · Progress state · theme · lights · dance timer</text>
+          </g>
+          <!-- screens -->
+          <g font-size="14" font-weight="800" text-anchor="middle">
+            <rect x="150" y="214" width="430" height="96" rx="10" fill="var(--woodf)" stroke="var(--wood)" stroke-width="2"/>
+            <text x="365" y="236" fill="currentColor">Simple.tsx</text>
+            <g font-size="13" font-weight="700">
+              <rect x="164" y="248" width="76" height="26" rx="7" fill="var(--bg)" stroke="var(--line)"/><text x="202" y="266" fill="currentColor">Home</text>
+              <rect x="248" y="248" width="76" height="26" rx="7" fill="var(--bg)" stroke="var(--line)"/><text x="286" y="266" fill="currentColor">House</text>
+              <rect x="332" y="248" width="76" height="26" rx="7" fill="var(--bg)" stroke="var(--line)"/><text x="370" y="266" fill="currentColor">Dance</text>
+              <rect x="416" y="248" width="76" height="26" rx="7" fill="var(--bg)" stroke="var(--line)"/><text x="454" y="266" fill="currentColor">Rewards</text>
+              <rect x="500" y="248" width="70" height="26" rx="7" fill="var(--bg)" stroke="var(--line)"/><text x="535" y="266" fill="currentColor">Dress</text>
+              <text x="365" y="298" font-weight="600" font-size="12.5" fill="var(--soft)">+ ui/art.tsx SVG drawings, LightButton</text>
+            </g>
+            <rect x="610" y="214" width="250" height="96" rx="10" fill="var(--woodf)" stroke="var(--red)" stroke-width="2.5"/>
+            <text x="735" y="240" fill="currentColor">RoomScreen.tsx</text>
+            <text x="735" y="262" font-size="12.5" font-weight="600" fill="currentColor">timed run: ready → running</text>
+            <text x="735" y="280" font-size="12.5" font-weight="600" fill="currentColor">→ won / lost · RoomParty</text>
+            <rect x="890" y="214" width="240" height="96" rx="10" fill="var(--woodf)" stroke="var(--wood)" stroke-width="2"/>
+            <text x="1010" y="240" fill="currentColor">Tatsu.tsx · Koro.tsx</text>
+            <text x="1010" y="262" font-size="12.5" font-weight="600" fill="currentColor">reward mini-games</text>
+            <text x="1010" y="280" font-size="12.5" font-weight="600" fill="currentColor">in GameShell.tsx</text>
+          </g>
+          <!-- engines -->
+          <g font-size="14" text-anchor="middle">
+            <rect x="420" y="360" width="250" height="44" rx="10" fill="var(--skyf)" stroke="var(--sky)" stroke-width="2"/><text x="545" y="388" font-weight="800" fill="currentColor">RoomStage.tsx (React bridge)</text>
+            <rect x="150" y="420" width="760" height="86" rx="10" fill="var(--skyf)" stroke="var(--sky)" stroke-width="2.5"/>
+            <text x="530" y="442" font-weight="800" fill="currentColor">RoomScene.ts: three.js engine (one WebGL canvas)</text>
+            <g font-size="12.5" font-weight="700">
+              <rect x="166" y="454" width="160" height="40" rx="8" fill="var(--bg)" stroke="var(--line)"/><text x="246" y="478" fill="currentColor">furniture.ts: rooms</text>
+              <rect x="336" y="454" width="160" height="40" rx="8" fill="var(--bg)" stroke="var(--line)"/><text x="416" y="478" fill="currentColor">items.ts: 40 things</text>
+              <rect x="506" y="454" width="180" height="40" rx="8" fill="var(--bg)" stroke="var(--line)"/><text x="596" y="478" fill="currentColor">kit.ts: shapes, materials</text>
+              <rect x="696" y="454" width="200" height="40" rx="8" fill="var(--bg)" stroke="var(--line)"/><text x="796" y="478" fill="currentColor">heightField.ts: clearance</text>
+            </g>
+            <rect x="930" y="420" width="200" height="86" rx="10" fill="var(--skyf)" stroke="var(--sky)" stroke-width="2"/>
+            <text x="1030" y="450" font-weight="800" fill="currentColor">Canvas 2D</text>
+            <text x="1030" y="472" font-size="12.5" fill="currentColor">rAF loop, ink drawing</text>
+            <text x="1030" y="490" font-size="12.5" fill="currentColor">helpers in GameShell</text>
+          </g>
+          <!-- pure -->
+          <g font-size="14" text-anchor="middle">
+            <rect x="150" y="554" width="300" height="80" rx="10" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2"/><text x="300" y="580" font-weight="800" fill="currentColor">game/rooms.ts</text><text x="300" y="600" font-size="12.5" fill="currentColor">rooms, items, slots, levels,</text><text x="300" y="617" font-size="12.5" fill="currentColor">2-minute clock, mess layout</text>
+            <rect x="480" y="554" width="330" height="80" rx="10" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2.5"/><text x="645" y="580" font-weight="800" fill="currentColor">game/progress.ts</text><text x="645" y="600" font-size="12.5" fill="currentColor">Progress model, clearRoom, stars, unlocks,</text><text x="645" y="617" font-size="12.5" fill="currentColor">nextGoal, runResult, load / save / parse</text>
+            <rect x="840" y="554" width="290" height="80" rx="10" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2"/><text x="985" y="580" font-weight="800" fill="currentColor">tatsuLogic.ts · koroLogic.ts</text><text x="985" y="600" font-size="12.5" fill="currentColor">sweep, spawn dust · hop, step,</text><text x="985" y="617" font-size="12.5" fill="currentColor">spawn patterns, collisions</text>
+          </g>
+          <!-- storage -->
+          <g font-size="14" text-anchor="middle">
+            <rect x="420" y="680" width="450" height="52" rx="10" fill="var(--woodf)" stroke="var(--wood)" stroke-width="2"/><text x="645" y="703" font-weight="800" fill="currentColor">localStorage</text><text x="645" y="722" font-size="12.5" fill="currentColor">progress.v2 · theme.v1 · best scores</text>
+            <rect x="150" y="680" width="240" height="52" rx="10" fill="var(--woodf)" stroke="var(--wood)" stroke-width="2"/><text x="270" y="703" font-weight="800" fill="currentColor">WebGL + pointer events</text><text x="270" y="722" font-size="12.5" fill="currentColor">ResizeObserver · rAF</text>
+          </g>
+          <!-- arrows -->
+          <g stroke="currentColor" stroke-width="2" fill="none" marker-end="url(#a)">
+            <line x1="370" y1="46" x2="466" y2="46"/>
+            <line x1="710" y1="46" x2="806" y2="46"/>
+            <path d="M970 66 L970 86 L250 86 L250 108"/>
+            <line x1="350" y1="138" x2="426" y2="138"/>
+            <line x1="560" y1="168" x2="420" y2="210"/>
+            <line x1="740" y1="168" x2="740" y2="210"/>
+            <line x1="840" y1="168" x2="980" y2="210"/>
+            <line x1="545" y1="310" x2="545" y2="356"/>
+            <line x1="1010" y1="310" x2="1030" y2="416"/>
+            <line x1="545" y1="404" x2="545" y2="416"/>
+            <path d="M330 310 L330 550"/>
+            <path d="M985 506 L985 550"/>
+            <path d="M270 506 L270 676"/>
+          </g>
+          <g stroke="var(--red)" stroke-width="2.5" fill="none" marker-end="url(#ar)">
+            <path d="M700 310 C 700 340, 690 345, 680 360"/>
+            <path d="M820 310 L820 330 L820 550"/>
+            <path d="M890 138 L1150 138 L1150 660 L 880 706"/>
+          </g>
+          <g stroke="var(--red)" stroke-width="2.5" fill="none" marker-end="url(#ar)" stroke-dasharray="7 5">
+            <path d="M640 404 C 640 380, 690 340, 700 314"/>
+          </g>
+          <g font-size="12.5" fill="currentColor" text-anchor="middle">
+            <text x="418" y="38">push</text><text x="758" y="38">upload dist</text>
+            <text x="600" y="82">served as static files</text>
+            <text x="388" y="130">render</text>
+            <text x="455" y="190">one screen</text>
+            <text x="1004" y="182">tatsu / koro</text>
+            <text x="575" y="336" text-anchor="start">items, placed,</text><text x="575" y="350" text-anchor="start">lights, enabled</text>
+            <text x="660" y="332" fill="var(--red)" text-anchor="end">onPlace(id)</text>
+            <text x="826" y="530" fill="var(--red)" text-anchor="start">runResult · starsFor</text>
+            <text x="1100" y="420" fill="var(--red)" text-anchor="end">saveProgress</text>
+            <text x="336" y="530" text-anchor="start">itemsFor · roomPrompt</text>
+            
+            <text x="276" y="660" text-anchor="start">draws / reads input</text>
+            <text x="990" y="530" text-anchor="start">step · sweep</text>
+          </g>
+        </g>
+      </svg>
+      </div>
+      <figcaption>Arrows point from the caller to what it uses. The red path is the one that matters most: the engine reports a placed thing, the room screen decides win or lose with pure rules, and App saves the new Progress.</figcaption>
+    </figure>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--woodf);border-color:var(--wood)"></i>React components and hosting</span>
+      <span><i class="sw" style="background:var(--skyf);border-color:var(--sky)"></i>Rendering engines (imperative)</span>
+      <span><i class="sw" style="background:var(--leaff);border-color:var(--leaf)"></i>Pure TypeScript, unit tested</span>
+      <span><i class="sw" style="background:transparent;border-color:var(--red)"></i>Critical path: placing things and saving</span>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="rules" style="background:var(--band)">
+  <div class="wrap grid2">
+    <div>
+      <h2>Dependencies only point down</h2>
+      <ol>
+        <li><b>Pure rules import nothing from React, three.js or the DOM.</b> <code>rooms.ts</code> and <code>progress.ts</code> only touch <code>localStorage</code> inside <code>loadProgress</code> and <code>saveProgress</code>, wrapped in try/catch.</li>
+        <li><b>Only App changes Progress.</b> Screens receive Progress as a prop and report events up (<code>onCleared</code>, <code>onLevel</code>); App applies pure functions and saves.</li>
+        <li><b>React never touches three.js objects.</b> <code>RoomStage</code> creates one <code>RoomScene</code> and talks to it through five methods: <code>setPlaced</code>, <code>setLights</code>, <code>setEnabled</code>, <code>setOnPlace</code>, <code>dispose</code>.</li>
+        <li><b>The engine does not know the rules.</b> It reports "this thing reached its slot" and nothing else; clocks, stars and unlocks stay in the screen and pure layer.</li>
+        <li><b>Reward games are islands.</b> Each owns its canvas, loop and best score and only receives an <code>onBack</code> callback.</li>
+      </ol>
+    </div>
+    <div class="panel">
+      <h3>Why this shape</h3>
+      <ul>
+        <li><b>Testable rules.</b> 43 Vitest tests cover levels, stars, unlocks, saved-data parsing, the height field and both mini-game logics without a browser.</li>
+        <li><b>Smooth 60 fps.</b> Dragging and animation run inside the engine's own requestAnimationFrame loop with no React re-render per frame.</li>
+        <li><b>Clean teardown.</b> Changing room, level or bedroom style disposes the whole scene (geometry, materials, textures, listeners) and builds a new one, so nothing leaks between rooms.</li>
+        <li><b>Free hosting.</b> A static bundle on GitHub Pages; no servers to run or secure.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="flow">
+  <div class="wrap">
+    <h2>Runtime flow: putting the last thing back</h2>
+    <figure>
+      <div class="scroll">
+      <svg class="dia" viewBox="0 0 1180 520" role="img" aria-label="Sequence: the player releases the last thing near its ring; RoomScene snaps it and calls onPlace; RoomScreen adds it to placed, runResult returns won, finish calls onCleared with the seconds; App runs clearRoom, which keeps best stars and may raise best; saveProgress writes localStorage; RoomScreen shows RoomParty using starsFor, nextGoal and unfinishedRooms; if the house is done App starts the Dance after 900 milliseconds.">
+        <defs><marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+        <g style="color:var(--ink)" font-size="13.5">
+          <g text-anchor="middle" font-weight="800" font-size="14">
+            <rect x="20" y="10" width="140" height="40" rx="10" fill="var(--woodf)" stroke="var(--wood)" stroke-width="2"/><text x="90" y="35" fill="currentColor">Player</text>
+            <rect x="230" y="10" width="160" height="40" rx="10" fill="var(--skyf)" stroke="var(--sky)" stroke-width="2"/><text x="310" y="35" fill="currentColor">RoomScene</text>
+            <rect x="470" y="10" width="170" height="40" rx="10" fill="var(--woodf)" stroke="var(--red)" stroke-width="2"/><text x="555" y="35" fill="currentColor">RoomScreen</text>
+            <rect x="720" y="10" width="140" height="40" rx="10" fill="var(--woodf)" stroke="var(--wood)" stroke-width="2"/><text x="790" y="35" fill="currentColor">App</text>
+            <rect x="930" y="10" width="230" height="40" rx="10" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2"/><text x="1045" y="35" fill="currentColor">progress.ts · storage</text>
+          </g>
+          <g stroke="var(--line)" stroke-width="2" stroke-dasharray="4 5"><line x1="90" y1="50" x2="90" y2="510"/><line x1="310" y1="50" x2="310" y2="510"/><line x1="555" y1="50" x2="555" y2="510"/><line x1="790" y1="50" x2="790" y2="510"/><line x1="1045" y1="50" x2="1045" y2="510"/></g>
+          <g stroke="currentColor" stroke-width="2" fill="none" marker-end="url(#s)">
+            <line x1="90" y1="82" x2="304" y2="82"/>
+            <path d="M310 112 h40 v22 h-34"/>
+            <line x1="310" y1="166" x2="549" y2="166"/>
+            <path d="M555 198 h40 v22 h-34"/>
+            <line x1="555" y1="252" x2="784" y2="252"/>
+            <line x1="790" y1="284" x2="1039" y2="284"/>
+            <line x1="1045" y1="316" x2="796" y2="316"/>
+            <line x1="790" y1="348" x2="1039" y2="348"/>
+            <line x1="790" y1="380" x2="561" y2="380"/>
+            <line x1="555" y1="420" x2="96" y2="420"/>
+            <path d="M790 462 h40 v22 h-34"/>
+          </g>
+          <g fill="currentColor">
+            <text x="100" y="74">pointer up near the ring</text>
+            <text x="358" y="128">snap: glide, settle, sparkles</text>
+            <text x="320" y="158">onPlace("musicbox")</text>
+            <text x="603" y="214">placed = 10/10 → runResult() = "won"</text>
+            <text x="565" y="244">onCleared(room, 34.2 s)</text>
+            <text x="800" y="276">clearRoom(p, room, 34.2)</text>
+            <text x="806" y="308">new Progress: stars 3, best maybe raised</text>
+            <text x="800" y="340">saveProgress(p) → localStorage</text>
+            <text x="570" y="372">re-render with new Progress</text>
+            <text x="110" y="412">RoomParty: ★★★, rooms left, nextGoal(), "Next: Kitchen →"</text>
+            <text x="840" y="478">house tidy and not celebrated → Dance after 900 ms</text>
+          </g>
+        </g>
+      </svg>
+      </div>
+      <figcaption>The same path handles a loss: the RoomScreen tick sees runResult return "lost" at 2:00, shows Time's up, and nothing is saved.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="lifecycle" style="background:var(--band)">
+  <div class="wrap grid2">
+    <div>
+      <h2>Scene lifecycle: built once per room visit, steered by props</h2>
+      <p><code>RoomStage</code> builds a <code>RoomScene</code> in an effect keyed on room, bedroom style and the list of item ids. Everything else (placed things, lights, whether input is on) is pushed into the live scene without rebuilding it.</p>
+      <p>Inside, the engine owns one renderer, one camera, the lights, the furniture group, a height field measured from the furniture, one runtime record per thing and its red ring. A <code>ResizeObserver</code> re-fits the camera and switches between front and side view; pointer listeners on the canvas drive dragging.</p>
+    </div>
+    <div class="panel scroll">
+      <table class="stack">
+        <thead><tr><th>Trigger</th><th>What happens</th></tr></thead>
+        <tbody>
+          <tr><td data-l="Trigger">Room, style or level changes</td><td data-l="What happens">Old scene disposed (GPU memory, listeners, canvas removed); new scene built</td></tr>
+          <tr><td data-l="Trigger"><code>placed</code> prop changes</td><td data-l="What happens"><code>setPlaced</code>: things move to their slot or back to the floor</td></tr>
+          <tr><td data-l="Trigger">Lights switch</td><td data-l="What happens"><code>setLights</code>: light levels blend to night in about a third of a second</td></tr>
+          <tr><td data-l="Trigger">Run starts or ends</td><td data-l="What happens"><code>setEnabled</code>: input on or off; a held thing is dropped</td></tr>
+          <tr><td data-l="Trigger">Screen resized or rotated</td><td data-l="What happens">Camera re-fitted; room rebuilt in front or side view if the shape crosses 0.9</td></tr>
+          <tr><td data-l="Trigger">Every frame</td><td data-l="What happens">Things ease to targets, stay above furniture, shadows follow, sparkles fade, render</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="deploy">
+  <div class="wrap">
+    <h2>Build and deploy: every push to main goes live after four checks</h2>
+    <figure>
+      <div class="scroll">
+      <svg class="dia" viewBox="0 0 1180 170" role="img" aria-label="Pipeline: push to main, npm ci, typecheck, lint, test, vite build with the repository base path, upload artifact, deploy to GitHub Pages. Any failed check stops the deploy.">
+        <defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+        <g style="color:var(--ink)" text-anchor="middle" font-size="14">
+          <g font-weight="800">
+            <rect x="10" y="40" width="120" height="56" rx="12" fill="var(--woodf)" stroke="var(--wood)" stroke-width="2"/><text x="70" y="73" fill="currentColor">git push</text>
+            <rect x="160" y="40" width="120" height="56" rx="12" fill="var(--panel)" stroke="var(--line)" stroke-width="2"/><text x="220" y="73" fill="currentColor">npm ci</text>
+            <rect x="310" y="40" width="130" height="56" rx="12" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2"/><text x="375" y="73" fill="currentColor">typecheck</text>
+            <rect x="470" y="40" width="110" height="56" rx="12" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2"/><text x="525" y="73" fill="currentColor">lint</text>
+            <rect x="610" y="40" width="110" height="56" rx="12" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2"/><text x="665" y="73" fill="currentColor">test</text>
+            <rect x="750" y="40" width="130" height="56" rx="12" fill="var(--leaff)" stroke="var(--leaf)" stroke-width="2"/><text x="815" y="73" fill="currentColor">vite build</text>
+            <rect x="910" y="40" width="110" height="56" rx="12" fill="var(--panel)" stroke="var(--line)" stroke-width="2"/><text x="965" y="73" fill="currentColor">upload</text>
+            <rect x="1050" y="40" width="120" height="56" rx="12" fill="var(--skyf)" stroke="var(--sky)" stroke-width="2"/><text x="1110" y="73" fill="currentColor">Pages live</text>
+          </g>
+          <g stroke="currentColor" stroke-width="2" marker-end="url(#d)"><line x1="130" y1="68" x2="156" y2="68"/><line x1="280" y1="68" x2="306" y2="68"/><line x1="440" y1="68" x2="466" y2="68"/><line x1="580" y1="68" x2="606" y2="68"/><line x1="720" y1="68" x2="746" y2="68"/><line x1="880" y1="68" x2="906" y2="68"/><line x1="1020" y1="68" x2="1046" y2="68"/></g>
+          <g font-size="12.5" fill="currentColor">
+            <text x="375" y="122">tsc --noEmit</text><text x="525" y="122">ESLint + hooks</text><text x="665" y="122">Vitest, 43 tests</text><text x="815" y="122">--base=/komorebi-v2/</text><text x="1110" y="122">~1 minute end to end</text>
+            <text x="590" y="156" fill="var(--red)">any red check stops here: the live site keeps the last good build</text>
+          </g>
+        </g>
+      </svg>
+      </div>
+      <figcaption>Workflow <code>.github/workflows/pages.yml</code>, Node 24, one build job and one deploy job. Only one deploy runs at a time; a newer push cancels an older one in progress.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="stack" style="background:var(--band)">
+  <div class="wrap grid2">
+    <div class="panel scroll">
+      <h3>Tech stack</h3>
+      <table class="stack">
+        <thead><tr><th>Part</th><th>Choice</th><th>Used for</th></tr></thead>
+        <tbody>
+          <tr><td data-l="Part">Language</td><td data-l="Choice">TypeScript 6 (strict)</td><td data-l="Used for">All code</td></tr>
+          <tr><td data-l="Part">UI</td><td data-l="Choice">React 19</td><td data-l="Used for">Screens, overlays, party</td></tr>
+          <tr><td data-l="Part">3D</td><td data-l="Choice">three.js 0.187</td><td data-l="Used for">Rooms, things, lights, shadows</td></tr>
+          <tr><td data-l="Part">2D</td><td data-l="Choice">Canvas 2D</td><td data-l="Used for">Tatsu and Koro games</td></tr>
+          <tr><td data-l="Part">Build</td><td data-l="Choice">Vite 8</td><td data-l="Used for">Dev server, bundling</td></tr>
+          <tr><td data-l="Part">Tests</td><td data-l="Choice">Vitest 5</td><td data-l="Used for">Pure logic</td></tr>
+          <tr><td data-l="Part">Lint</td><td data-l="Choice">ESLint 10, typescript-eslint</td><td data-l="Used for">Code quality, hook rules</td></tr>
+          <tr><td data-l="Part">Font</td><td data-l="Choice">Nunito (bundled)</td><td data-l="Used for">All text</td></tr>
+          <tr><td data-l="Part">Hosting</td><td data-l="Choice">GitHub Pages</td><td data-l="Used for">Static site</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div id="quality">
+      <h2>Quality attributes</h2>
+      <ul>
+        <li><b>Performance.</b> One WebGL canvas; geometry and materials cached and shared across rooms; shadow map 2048 px; furniture height measured once per scene, not per frame.</li>
+        <li><b>Reliability.</b> Saved data is parsed defensively; storage errors (private mode) are caught and the game runs for the visit.</li>
+        <li><b>Security and privacy.</b> No backend, no cookies, no third-party calls at runtime; nothing personal is stored.</li>
+        <li><b>Portability.</b> Pointer events cover mouse, touch and pen; the camera adapts to any aspect ratio.</li>
+        <li><b>Debuggability.</b> In dev builds <code>window.__komorebiStage</code> exposes the live scene and <code>window.__komorebi</code> can fill or reset progress.</li>
+        <li><b>Known limits.</b> Progress does not sync between devices; WebGL is required.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer class="band"><div class="wrap">Komorebi architecture · reflects the code at commit 43e8f72 (December 2026).</div></footer>
+</body>
+</html>
