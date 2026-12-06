@@ -427,12 +427,39 @@ function buildItem(def: ItemDef): THREE.Group {
       return group(b, inner, bone);
     }
     case 'coat': {
+      // A child's hooded coat hanging by its loop: A-line body, sloped shoulders, sleeves at
+      // its sides, a toggled front and patch pockets. Hangs from the origin and faces +z.
+      const trim = a;
+      const depth = 0.45;
+      const top = -0.28;
+      const hem = -0.88;
+      const rAt = (y: number) => 0.19 + 0.08 * ((top - y) / (top - hem));
+      const front = (y: number) => rAt(y) * depth;
       const loop = at(torus(0.03, 0.01, INK), 0, -0.03, 0);
-      const body = at(rbox(0.36, 0.62, 0.14, c, 0.07), 0, -0.7, 0);
-      const collar = at(rbox(0.28, 0.08, 0.15, '#fff3e0', 0.03), 0, -0.14, 0.01);
-      const b1 = at(sph(0.02, '#ffd76a'), 0, -0.3, 0.075);
-      const b2 = at(sph(0.02, '#ffd76a'), 0, -0.42, 0.075);
-      return group(loop, body, collar, b1, b2);
+      const body = at(cyl(0.19, 0.27, top - hem, c, 28), 0, hem, 0);
+      body.scale.z = depth;
+      const band = at(cyl(0.272, 0.276, 0.05, trim, 28), 0, hem, 0);
+      band.scale.z = depth;
+      const shoulders = at(sph(0.2, c, 1.15, 0.5, depth), 0, -0.3, 0);
+      const hood = at(sph(0.12, c, 1, 0.95, 0.75), 0, -0.2, -0.05);
+      const collar = at(torus(0.085, 0.024, trim), 0, -0.235, 0.0);
+      collar.rotation.x = Math.PI / 2;
+      collar.scale.y = 0.7;
+      const parts: THREE.Object3D[] = [loop, body, band, shoulders, hood, collar];
+      for (const sx of [-1, 1]) {
+        const sleeve = at(capsule(0.058, 0.34, c), sx * 0.255, -0.5, 0);
+        sleeve.rotation.z = sx * 0.1;
+        const cuff = at(cyl(0.064, 0.064, 0.05, trim), sx * 0.273, -0.76, 0);
+        cuff.rotation.z = sx * 0.1;
+        const pocket = at(rbox(0.11, 0.09, 0.02, trim, 0.01), sx * 0.12, -0.78, 0.098);
+        pocket.rotation.y = sx * 0.35;
+        parts.push(sleeve, cuff, pocket);
+      }
+      const placket = at(rbox(0.026, top - hem - 0.04, 0.02, trim, 0.008), 0, hem + 0.02, front(hem) - 0.004);
+      placket.rotation.x = -Math.atan((front(hem) - front(top)) / (top - hem));
+      parts.push(placket);
+      for (const y of [-0.42, -0.56, -0.7]) parts.push(at(capsule(0.014, 0.035, '#ffd76a'), 0, y, front(y) + 0.012).rotateZ(Math.PI / 2));
+      return group(...parts);
     }
     case 'scarf': {
       const knot = at(sph(0.06, c), 0, -0.06, 0);

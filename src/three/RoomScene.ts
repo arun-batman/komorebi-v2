@@ -42,6 +42,8 @@ interface DecorRt {
 type ItemState = 'floor' | 'held' | 'placed';
 
 interface ItemRt {
+  /** How far a hanging thing (coat, leash) reaches below its hook point while upright. */
+  hang: number;
   def: ItemDef;
   outer: THREE.Group;
   inner: THREE.Group;
@@ -278,6 +280,7 @@ export class RoomScene {
       inner.add(pick);
       const y = -lifted.min.y + 0.002;
       const rt: ItemRt = {
+        hang: def.orient === 'wall' ? Math.max(0, -box.min.y) : 0,
         def,
         outer,
         inner: pose,
@@ -549,7 +552,9 @@ export class RoomScene {
 
   /** Height a thing must be carried at to clear whatever is under its footprint. */
   private carryHeight(rt: ItemRt, x: number, z: number) {
-    return heightUnder(this.heights, x, z, rt.radius * 1.12) + CARRY_GAP;
+    // Hanging things are held upright by their hook point, so lift them by their length too.
+    const hang = rt.state === 'held' ? rt.hang * rt.tScale : 0;
+    return heightUnder(this.heights, x, z, rt.radius * 1.12) + CARRY_GAP + hang;
   }
 
   /** Rebuilds the furniture for the other camera (a phone turned on its side) and turns wall rings to face it. */
@@ -669,7 +674,7 @@ export class RoomScene {
     const rt = this.items.get(id);
     if (!rt || rt.state === 'placed') return;
     rt.state = 'held';
-    rt.tPos.set(rt.floor.pos.x, rt.floor.pos.y + 0.4, rt.floor.pos.z);
+    rt.tPos.set(rt.floor.pos.x, Math.max(rt.floor.pos.y + 0.4, this.carryHeight(rt, rt.floor.pos.x, rt.floor.pos.z)), rt.floor.pos.z);
     rt.tRx = 0;
     rt.tRz = 0;
     rt.tYaw = rt.def.rotY ?? 0;
