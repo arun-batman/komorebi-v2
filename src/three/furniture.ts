@@ -203,6 +203,113 @@ function frameArt(b: RoomBuild, x: number, y: number, w: number, h: number, fill
   b.root.add(g);
 }
 
+/* ---------- props that show where things belong ---------- */
+
+function toyBlocks() {
+  const cols = ['#ef6a5b', '#5f9ee0', '#ffcf4a', '#7cc576'];
+  return group(
+    at(rbox(0.13, 0.13, 0.13, cols[0], 0.02), -0.07, 0, 0),
+    at(rbox(0.13, 0.13, 0.13, cols[1], 0.02), 0.07, 0, 0.02, 0.2),
+    at(rbox(0.13, 0.13, 0.13, cols[2], 0.02), 0, 0.13, 0.01, 0.5),
+    at(rbox(0.1, 0.1, 0.1, cols[3], 0.02), 0.02, 0, 0.15, 0.3),
+  );
+}
+
+function toyRobot() {
+  return group(
+    rbox(0.18, 0.18, 0.12, '#9fb4cf', 0.03),
+    at(rbox(0.14, 0.12, 0.11, '#c6d3dc', 0.03), 0, 0.2, 0),
+    at(sph(0.02, INK), -0.035, 0.27, 0.056),
+    at(sph(0.02, INK), 0.035, 0.27, 0.056),
+    at(cyl(0.006, 0.006, 0.07, INK), 0, 0.32, 0),
+    at(sph(0.022, '#ef6a5b'), 0, 0.39, 0),
+    at(rbox(0.06, 0.05, 0.02, '#ffcf4a', 0.01), 0, 0.08, 0.06),
+  );
+}
+
+function bookStack(cols: string[]) {
+  return group(...cols.map((c, i) => at(rbox(0.32 - i * 0.03, 0.06, 0.42 - i * 0.02, c, 0.015), 0, i * 0.06, 0, (i % 2 ? 1 : -1) * 0.06)));
+}
+
+/** Upright books along z from z0, spines facing -x (into the room). */
+function bookRow(n: number, z0: number) {
+  const cols = ['#e8574c', '#5f9ee0', '#ffcf4a', '#7cc576', '#b88cff', '#ff9b6a'];
+  const g = new THREE.Group();
+  let z = z0;
+  for (let i = 0; i < n; i++) {
+    const h = 0.26 + ((i * 7) % 5) * 0.025;
+    const w = 0.05 + ((i * 3) % 3) * 0.01;
+    g.add(at(rbox(0.24, h, w, cols[i % cols.length], 0.01), 0, 0, z + w / 2));
+    z += w + 0.008;
+  }
+  return g;
+}
+
+function gameStack() {
+  return group(
+    rbox(0.44, 0.08, 0.32, '#7fb8e6', 0.02),
+    at(rbox(0.4, 0.08, 0.3, '#9be27f', 0.02), 0, 0.08, 0, 0.12),
+    at(rbox(0.36, 0.07, 0.28, '#ff9db0', 0.02), 0, 0.16, 0, -0.08),
+  );
+}
+
+function photoFrame(c: string) {
+  const f = group(rbox(0.2, 0.24, 0.03, c, 0.01), at(rbox(0.15, 0.18, 0.032, '#cfe9ff', 0.005), 0, 0.03, 0.002));
+  f.rotation.x = -0.12;
+  return f;
+}
+
+function teaCup() {
+  return group(cyl(0.05, 0.04, 0.08, '#f7f1e8'), at(cyl(0.052, 0.052, 0.015, '#5c9e8f'), 0, 0.05, 0));
+}
+
+function softCushion(w: number, h: number, d: number, c: string) {
+  return group(rbox(w, h, d, c, 0.04), at(sph(0.02, '#ffd35c'), 0, h, 0));
+}
+
+function bowlStack() {
+  return group(...[0, 1, 2].map((i) => at(sph(0.13, i % 2 ? '#ffffff' : '#ffd7a8', 1, 0.45, 1), 0, 0.04 + i * 0.04, 0)));
+}
+
+function cupPair() {
+  return group(at(cyl(0.06, 0.05, 0.12, '#ff9db0'), -0.08, 0, 0), at(cyl(0.06, 0.05, 0.12, '#7fb8e6'), 0.08, 0, 0.02));
+}
+
+function spiceJars(n: number) {
+  const g = new THREE.Group();
+  for (let i = 0; i < n; i++) {
+    const x = (i - (n - 1) / 2) * 0.14;
+    g.add(at(cyl(0.055, 0.055, 0.14, mat('#fff3d1', { rough: 0.3 })), x, 0, 0), at(cyl(0.058, 0.058, 0.035, i ? '#e2553f' : '#7cc576'), x, 0.14, 0));
+  }
+  return g;
+}
+
+function saucepan() {
+  const m = mat('#9aa6b4', { rough: 0.35, metal: 0.4 });
+  return group(cyl(0.13, 0.12, 0.13, m), at(rbox(0.05, 0.03, 0.22, '#8a5a3c', 0.012), 0, 0.09, -0.22));
+}
+
+/** A rail on the wall with a ladle, a spatula and a whisk hanging from it; faces +z. */
+function utensilRail() {
+  const g = group(at(cyl(0.015, 0.015, 1.1, '#bfc6cf'), 0, 0, 0.05));
+  g.children[0].rotation.z = Math.PI / 2;
+  const tools: [number, string][] = [[-0.35, '#8a5a3c'], [0, '#e2553f'], [0.35, '#bfc6cf']];
+  for (const [x, c] of tools) {
+    g.add(at(cyl(0.012, 0.012, 0.36, c), x, -0.38, 0.06));
+    g.add(at(sph(0.06, c, 1, 0.5, 1), x, -0.42, 0.07));
+  }
+  return g;
+}
+
+function shoePair(c: string, s: number) {
+  const one = () => group(rbox(0.13, 0.08, 0.28, c, 0.04), at(rbox(0.13, 0.03, 0.3, '#fffaf2', 0.012), 0, 0, 0));
+  const a = at(one(), -0.08, 0, 0);
+  const b2 = at(one(), 0.08, 0, 0.02, 0.1);
+  const g = group(a, b2);
+  g.scale.setScalar(s);
+  return g;
+}
+
 /* ---------- bedroom ---------- */
 
 function starShape(r: number) {
@@ -336,14 +443,20 @@ function buildBedroom(b: RoomBuild, theme: BedroomTheme, view: RoomView) {
     for (const dx of [-0.4, 0.4]) b.root.add(at(sph(0.035, '#fffaf2'), 2.2 + dx, 0.26 + i * 0.37, -2.26));
   }
 
-  // Toy chest on the right with a domed lid.
-  b.root.add(at(rbox(1.0, 0.6, 1.8, t.chest, 0.08), 3.3, 0, 0.85));
-  b.root.add(at(rbox(1.04, 0.12, 1.84, '#fff1e2', 0.06), 3.3, 0.6, 0.85));
-  b.root.add(at(rbox(0.06, 0.22, 0.3, '#ffd35c', 0.03), 2.79, 0.35, 0.85));
+  // Toy chest along the right wall: the toys live on its lid, so some are already there.
+  b.root.add(at(rbox(0.9, 0.6, 2.8, t.chest, 0.08), 3.5, 0, 1.0));
+  b.root.add(at(rbox(0.94, 0.12, 2.84, '#fff1e2', 0.06), 3.5, 0.6, 1.0));
+  for (const z of [0.2, 1.8]) b.root.add(at(rbox(0.06, 0.22, 0.3, '#ffd35c', 0.03), 3.04, 0.3, z));
+  for (const [toy, z, ry] of [[toyBlocks(), 0.45, 0.3], [toyRobot(), 1.45, -Math.PI / 2]] as const) {
+    toy.scale.setScalar(1.35);
+    b.root.add(at(toy, 3.5, 0.72, z, ry));
+  }
 
-  // Wall shelf on the right wall.
+  // Wall shelf on the right wall: books at one end, keepsakes along it.
   b.root.add(at(rbox(0.6, 0.06, 2.3, WOOD_LIGHT, 0.03), 3.68, 1.6, -0.35));
   for (const z of [-1.3, 0.6]) b.root.add(at(rbox(0.06, 0.24, 0.06, WOOD_DARK, 0.02), 3.92, 1.38, z));
+  b.root.add(at(bookStack(['#5f9ee0', '#ffcf4a', '#7cc576']), 3.65, 1.66, -1.3, Math.PI / 2));
+  b.root.add(at(photoFrame('#ffb3c7'), 3.75, 1.66, -0.12, -Math.PI / 2));
 
   andon(b, -3.45, 0.6);
   // Stickers and lights go on a wall the camera can see: the far one in the side view.
@@ -429,15 +542,23 @@ function buildLiving(b: RoomBuild) {
   b.root.add(at(rbox(1.9, 0.08, 0.9, WOOD, 0.04), -0.3, 0.32, -1.05));
   for (const x of [-1.1, 0.5]) for (const z of [-1.4, -0.7]) b.root.add(at(rbox(0.08, 0.32, 0.08, WOOD_DARK, 0.02), x, 0, z));
 
-  // Bookcase on the right wall.
-  b.root.add(at(rbox(0.75, 1.95, 0.06, WOOD, 0.03), 3.575, 0, -2.3));
-  b.root.add(at(rbox(0.07, 1.95, 0.07, WOOD, 0.03), 3.235, 0, -0.17));
-  b.root.add(at(rbox(0.06, 1.95, 2.15, '#e8cfa9', 0.02), 3.95, 0, -1.225));
-  for (const y of [0, 0.44, 0.94, 1.44, 1.9]) b.root.add(at(rbox(0.75, 0.04, 2.15, WOOD, 0.02), 3.575, y, -1.225));
+  // Low open shelf on the right wall: books below; on top, the radio and the games corner.
+  b.root.add(at(rbox(0.75, 1.0, 0.06, WOOD, 0.03), 3.575, 0, -2.3));
+  b.root.add(at(rbox(0.07, 1.0, 0.07, WOOD, 0.03), 3.235, 0, -0.17));
+  b.root.add(at(rbox(0.06, 1.0, 2.15, '#e8cfa9', 0.02), 3.95, 0, -1.225));
+  for (const y of [0, 0.48]) b.root.add(at(rbox(0.75, 0.04, 2.15, WOOD, 0.02), 3.575, y, -1.225));
+  b.root.add(at(rbox(0.8, 0.05, 2.2, WOOD_DARK, 0.02), 3.575, 0.95, -1.225));
+  for (const [y, z0] of [[0.04, -2.1], [0.52, -1.9]] as const) b.root.add(at(bookRow(14, z0), 3.7, y, 0));
+  b.root.add(at(bookRow(4, -1.62), 3.62, 1.0, 0));
+  b.root.add(at(gameStack(), 3.55, 1.0, -1.05));
 
-  // Side cabinet on the left wall.
+  // Side cabinet on the left wall: the plant and the flowers stand on it.
   b.root.add(at(rbox(0.6, 0.72, 1.5, WOOD_LIGHT, 0.06), -3.6, 0, 0.65));
   for (const z of [0.3, 1.0]) b.root.add(at(rbox(0.04, 0.5, 0.6, '#f7ead6', 0.03), -3.29, 0.1, z));
+
+  // Tea cups wait by the teapot's spot; a second floor cushion sits across the table.
+  for (const z of [-0.85, -1.32]) b.root.add(at(teaCup(), -0.45, 0.4, z));
+  b.root.add(at(softCushion(0.72, 0.1, 0.72, '#9a6fc4'), -1.75, 0, -1.05));
 
   rugRect(b, 0.1, 1.4, 4.4, 2.2, '#f6dcb4', '#e2a873');
   andon(b, 3.45, 1.6);
@@ -463,6 +584,9 @@ function buildKitchen(b: RoomBuild, view: RoomView) {
   for (const [x, z] of [[-3.45, -2.7], [-3.05, -2.4]] as const) b.root.add(at(torus(0.12, 0.02, INK), x, 0.96, z).rotateX(Math.PI / 2));
   // Open shelf and upper cupboards.
   b.root.add(at(rbox(3.4, 0.06, 0.42, WOOD_LIGHT, 0.02), -1.9, 1.56, -2.75));
+  // Dishes with the dishes, jars with the jars.
+  b.root.add(at(bowlStack(), -2.8, 1.62, -2.75), at(cupPair(), -1.65, 1.62, -2.75));
+  b.root.add(at(spiceJars(2), -1.1, 1.62, -2.75), at(spiceJars(1), -0.3, 1.62, -2.75));
   // Upper cupboards: only from the front; seen from the side they'd cover the shelf below.
   if (view === 'front') for (let i = 0; i < 3; i++) b.root.add(at(rbox(1.1, 0.65, 0.42, '#9fd4c0', 0.05), -3.25 + i * 1.15, 2.05, -2.76));
   windowOnBack(b, 0.75, 1.3, 1.0, 0.85);
@@ -472,6 +596,10 @@ function buildKitchen(b: RoomBuild, view: RoomView) {
   b.root.add(at(rbox(1.0, 0.02, 0.02, '#d9dde2', 0.01), 3.2, 1.25, -1.9));
   b.root.add(at(rbox(0.05, 0.4, 0.06, '#bfc6cf', 0.025), 2.8, 1.45, -1.89));
   b.root.add(at(rbox(0.05, 0.3, 0.06, '#bfc6cf', 0.025), 2.8, 0.75, -1.89));
+  // A drawing already stuck on the fridge: papers go up here.
+  b.root.add(at(rbox(0.26, 0.32, 0.012, '#ffffff', 0.004), 3.55, 0.82, -1.895));
+  b.root.add(at(sph(0.07, '#ff9b6a', 1, 1, 0.15), 3.55, 0.99, -1.88), at(sph(0.06, '#7cc576', 1.4, 0.5, 0.15), 3.55, 0.88, -1.88));
+  b.root.add(at(sph(0.03, '#4f8ee0'), 3.55, 1.12, -1.875));
 
   // Table and stools.
   b.root.add(at(rbox(1.7, 0.06, 1.4, WOOD, 0.04), -2.6, 0.72, 0.25));
@@ -482,12 +610,15 @@ function buildKitchen(b: RoomBuild, view: RoomView) {
       b.root.add(at(cyl(0.025, 0.025, 0.46, WOOD_DARK), x + dx, 0, 1.35 + dz));
   }
 
-  // Pantry shelf on the right wall.
-  b.root.add(at(rbox(0.65, 1.0, 1.6, WOOD_LIGHT, 0.05), 3.625, 0, 0.6));
-  for (const z of [0.2, 1.0]) b.root.add(at(rbox(0.03, 0.8, 0.7, '#9fd4c0', 0.03), 3.29, 0.1, z));
+  // Pots-and-pans cabinet on the right wall: a saucepan on top, cooking tools on the rail above.
+  b.root.add(at(rbox(0.65, 1.0, 2.0, WOOD_LIGHT, 0.05), 3.625, 0, 0.8));
+  for (const z of [0.3, 1.3]) b.root.add(at(rbox(0.03, 0.8, 0.85, '#9fd4c0', 0.03), 3.29, 0.1, z));
+  b.root.add(at(saucepan(), 3.6, 1.0, 1.55, Math.PI / 2));
+  b.root.add(at(utensilRail(), HALF_W - 0.04, 1.75, 0.8, -Math.PI / 2));
 
-  // Pet mat.
-  rugRect(b, 1.55, -1.55, 0.8, 0.6, '#ffe3a8', '#f4a76b');
+  // Pet mat with the water bowl already on it.
+  rugRect(b, 1.7, -1.55, 1.1, 0.6, '#ffe3a8', '#f4a76b');
+  b.root.add(at(cyl(0.15, 0.17, 0.09, '#7fc8a9'), 2.0, 0, -1.55), at(cyl(0.12, 0.12, 0.01, '#9fdcff'), 2.0, 0.08, -1.55));
 }
 
 /* ---------- entry ---------- */
@@ -516,18 +647,21 @@ function buildEntry(b: RoomBuild) {
   // Leash hook.
   b.root.add(at(rbox(0.18, 0.06, 0.08, WOOD_DARK, 0.02), -1.0, 1.43, -HALF_D + 0.04));
 
-  // Shoe shelf (getabako).
+  // Low open shoe rack: shoes below, and on top the pairs worn today.
   const sx = -3.575;
-  b.root.add(at(rbox(0.75, 1.5, 0.06, WOOD, 0.03), sx, 0, -2.5));
-  b.root.add(at(rbox(0.07, 1.5, 0.07, WOOD, 0.03), -3.235, 0, -0.53));
-  b.root.add(at(rbox(0.06, 1.5, 2.0, '#e8cfa9', 0.02), -3.95, 0, -1.5));
-  for (const y of [0.0, 0.34, 0.84, 1.34]) b.root.add(at(rbox(0.75, 0.04, 2.0, WOOD, 0.02), sx, y, -1.5));
-  b.root.add(at(rbox(0.8, 0.06, 2.06, WOOD_DARK, 0.03), sx, 1.5, -1.5));
+  for (const z of [-2.5, -0.53]) b.root.add(at(rbox(0.75, 0.47, 0.06, WOOD, 0.03), sx, 0, z));
+  b.root.add(at(rbox(0.75, 0.04, 2.0, WOOD, 0.02), sx, 0, -1.5));
+  b.root.add(at(rbox(0.8, 0.05, 2.04, WOOD_DARK, 0.02), sx, 0.42, -1.5));
+  for (const [z, c] of [[-2.1, '#e98a5a'], [-1.55, '#5f9ee0'], [-0.95, '#ff8ab8']] as const) b.root.add(at(shoePair(c, 0.8), sx, 0.04, z, Math.PI / 2));
+  b.root.add(at(shoePair('#7cc576', 1), sx, 0.47, -1.5, Math.PI / 2));
 
   // Entry console table.
   b.root.add(at(rbox(1.9, 0.07, 0.65, WOOD, 0.03), 2.65, 0.83, -2.625));
   for (const x of [1.8, 3.5]) b.root.add(at(rbox(0.07, 0.83, 0.55, WOOD_DARK, 0.02), x, 0, -2.625));
   b.root.add(at(rbox(1.6, 0.05, 0.5, WOOD_LIGHT, 0.02), 2.65, 0.3, -2.625));
+  // A key dish and a letter tray on the console.
+  b.root.add(at(cyl(0.15, 0.12, 0.025, '#5f9ec7'), 2.1, 0.9, -2.6));
+  b.root.add(at(rbox(0.56, 0.03, 0.6, '#b07a42', 0.01), 2.65, 0.9, -2.6));
   frameArt(b, 2.65, 1.4, 1.0, 0.7, '#cfe9ff', (g) => {
     g.add(at(sph(0.25, '#ffffff', 1.6, 1, 0.2), 0, 0.1, 0.04));
     g.add(at(sph(0.08, '#ff9b6a', 1, 1, 0.2), 0.25, 0.45, 0.04));

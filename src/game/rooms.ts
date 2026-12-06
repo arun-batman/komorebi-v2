@@ -2,7 +2,7 @@ export type RoomId = 'bedroom' | 'living' | 'kitchen' | 'entry';
 export type Vec3 = [number, number, number];
 
 export type ItemKind =
-  | 'pillow' | 'plush' | 'folded' | 'clock' | 'book' | 'papers' | 'globe' | 'car' | 'ball'
+  | 'pillow' | 'cushion' | 'plush' | 'folded' | 'clock' | 'book' | 'papers' | 'globe' | 'car' | 'ball'
   | 'brush' | 'musicbox' | 'frame' | 'slippers' | 'shoes' | 'boots' | 'bag' | 'teapot' | 'cup'
   | 'remote' | 'vase' | 'gamebox' | 'radio' | 'plant' | 'basket' | 'zabuton' | 'kettle'
   | 'board' | 'ricecooker' | 'rack' | 'bowl' | 'plates' | 'jar' | 'lunchbox' | 'cereal'
@@ -51,14 +51,14 @@ export const ROOMS: Record<RoomId, RoomDef> = {
     name: 'Bedroom',
     messZone: [-2.5, 0.1, 2.3, 2.6],
     items: [
-      it('pillow', 'Pillow', 'pillow', '#fbf4ea', [-3.05, 0.66, -2.45], { accent: '#f2b8c6' }),
-      it('bear', 'Teddy bear', 'plush', '#c98b5a', [-1.6, 0.66, -2.45], { accent: '#f4d7b5' }),
-      it('car', 'Toy car', 'car', '#e94f45', [3.3, 0.72, 0.3]),
+      it('pillow', 'Pillow', 'pillow', '#cfe6ff', [-3.05, 0.66, -2.45], { accent: '#ffb3c7' }),
+      it('bear', 'Teddy bear', 'plush', '#c98b5a', [3.45, 0.72, 0.95], { accent: '#f4d7b5', rotY: -Math.PI / 2 }),
+      it('car', 'Toy car', 'car', '#e94f45', [3.45, 0.72, -0.05], { rotY: Math.PI / 2 }),
       it('schoolbag', 'School bag', 'bag', '#e45a4f', [0.85, 0.0, -2.55], { accent: '#ffd76a' }),
       it('clock', 'Alarm clock', 'clock', '#f28c6b', [-0.62, 0.62, -2.6]),
-      it('ball', 'Ball', 'ball', '#ffcf4a', [3.3, 0.72, 1.4], { accent: '#ef6a5b' }),
-      it('storybook', 'Storybook', 'book', '#e8574c', [3.62, 1.66, -1.05], { rotY: Math.PI / 2 }),
-      it('globe', 'Snow globe', 'globe', '#bfe6f5', [3.62, 1.66, 0.35]),
+      it('ball', 'Ball', 'ball', '#ffcf4a', [3.45, 0.72, 1.95], { accent: '#ef6a5b' }),
+      it('storybook', 'Storybook', 'book', '#e8574c', [3.62, 1.66, -0.65], { rotY: Math.PI / 2 }),
+      it('globe', 'Snow globe', 'globe', '#bfe6f5', [3.62, 1.66, 0.4]),
       it('slippers', 'Slippers', 'slippers', '#ffb3c7', [-0.55, 0.0, -0.75]),
       it('musicbox', 'Music box', 'musicbox', '#f5a3b8', [2.2, 1.22, -2.62], { accent: '#ffd76a' }),
     ],
@@ -68,15 +68,15 @@ export const ROOMS: Record<RoomId, RoomDef> = {
     name: 'Living room',
     messZone: [-2.4, 0.2, 2.5, 2.6],
     items: [
-      it('cushion1', 'Yellow cushion', 'pillow', '#ffd166', [-2.85, 0.52, -2.35]),
+      it('cushion1', 'Yellow cushion', 'cushion', '#ffd166', [-2.85, 0.52, -2.35]),
       it('teapot', 'Teapot', 'teapot', '#5c9e8f', [-0.95, 0.4, -1.1]),
-      it('vase', 'Vase', 'vase', '#4aa3c7', [3.55, 0.97, -1.7], { accent: '#ff9db0' }),
+      it('vase', 'Vase', 'vase', '#4aa3c7', [-3.6, 0.72, 1.05], { accent: '#ff9db0' }),
       it('plant', 'Little plant', 'plant', '#6cbf6a', [-3.6, 0.72, 0.3], { accent: '#e8a06a' }),
       it('zabuton', 'Floor cushion', 'zabuton', '#9a6fc4', [0.95, 0.0, -0.95]),
       it('remote', 'Remote', 'remote', '#3d3f4a', [0.35, 0.4, -1.15]),
-      it('radio', 'Radio', 'radio', '#e3b04b', [3.55, 1.47, -0.75], { accent: '#6b4b2a' }),
-      it('cushion2', 'Blue cushion', 'pillow', '#7fb8e6', [-1.15, 0.52, -2.35]),
-      it('game', 'Board game', 'gamebox', '#ff8a5c', [3.55, 0.97, -0.75], { accent: '#ffe08a' }),
+      it('radio', 'Radio', 'radio', '#e3b04b', [3.55, 1.0, -1.95], { accent: '#6b4b2a' }),
+      it('cushion2', 'Blue cushion', 'cushion', '#7fb8e6', [-1.15, 0.52, -2.35]),
+      it('game', 'Board game', 'gamebox', '#ff8a5c', [3.55, 1.0, -0.55], { accent: '#ffe08a' }),
       it('basket', 'Toy basket', 'basket', '#c98f52', [-3.55, 0.0, -1.35], { accent: '#7fd0a0' }),
     ],
   },
@@ -89,7 +89,7 @@ export const ROOMS: Record<RoomId, RoomDef> = {
       it('ricecooker', 'Rice cooker', 'ricecooker', '#fdfbf7', [-1.6, 0.95, -2.5], { accent: '#7fc8a9' }),
       it('fruit', 'Fruit bowl', 'bowl', '#ffffff', [-2.95, 0.78, 0.0], { accent: '#ff6b5b' }),
       it('pot', 'Soup pot', 'pot', '#8a98a8', [3.6, 1.0, 0.3]),
-      it('petbowl', 'Pet bowl', 'petbowl', '#5cb0e6', [1.55, 0.0, -1.55]),
+      it('petbowl', 'Pet bowl', 'petbowl', '#5cb0e6', [1.45, 0.0, -1.55]),
       it('plates', 'Plates', 'plates', '#ffffff', [-2.2, 1.62, -2.75], { accent: '#4f7cc4' }),
       it('list', 'Shopping list', 'papers', '#ffe98a', [3.2, 1.45, -1.86], { orient: 'wall', accent: '#4f8ee0' }),
       it('jar', 'Honey jar', 'jar', '#ffbf3f', [-0.6, 1.62, -2.75], { accent: '#fff3d1' }),
@@ -102,15 +102,15 @@ export const ROOMS: Record<RoomId, RoomDef> = {
     name: 'Entry',
     messZone: [-2.5, -0.6, 2.5, 2.6],
     items: [
-      it('rainboots', 'Rain boots', 'boots', '#ffcf3f', [-3.55, 0.88, -2.0], { rotY: Math.PI / 2 }),
+      it('rainboots', 'Rain boots', 'boots', '#ffcf3f', [-3.55, 0.47, -2.05], { rotY: Math.PI / 2 }),
       it('coat', 'Coat', 'coat', '#d9534f', [3.0, 1.72, 1.0], { orient: 'wall' }),
-      it('keys', 'Keys', 'keys', '#f2c14e', [2.1, 0.9, -2.6]),
+      it('keys', 'Keys', 'keys', '#f2c14e', [2.1, 0.925, -2.6]),
       it('umbrella', 'Umbrella', 'umbrella', '#e25b8a', [1.15, 0.0, -2.6]),
       it('backpack', 'Backpack', 'bag', '#4fa36b', [-3.4, 0.46, 1.8], { accent: '#ffd76a' }),
-      it('sneakers', 'Sneakers', 'shoes', '#ffffff', [-3.55, 0.38, -2.0], { accent: '#4f8ee0', rotY: Math.PI / 2 }),
+      it('sneakers', 'Sneakers', 'shoes', '#ffffff', [-3.55, 0.47, -0.95], { accent: '#4f8ee0', rotY: Math.PI / 2 }),
       it('flowers', 'Flower vase', 'vase', '#7fc8e6', [3.2, 0.9, -2.6], { accent: '#ffffff' }),
       it('cap', 'Cap', 'cap', '#4f7cc4', [3.3, 2.1, 1.0], { orient: 'wall' }),
-      it('mail', 'Mail', 'papers', '#fff8ea', [2.65, 0.9, -2.6], { accent: '#e2553f' }),
+      it('mail', 'Mail', 'papers', '#fff8ea', [2.65, 0.93, -2.6], { accent: '#e2553f' }),
       it('leash', 'Dog leash', 'leash', '#e2553f', [-1.0, 1.45, -2.93], { orient: 'wall' }),
     ],
   },

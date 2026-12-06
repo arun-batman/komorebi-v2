@@ -97,6 +97,54 @@ export function softBox(w: number, h: number, d: number, color: string | THREE.M
   return mesh(geo, typeof color === 'string' ? mat(color) : color);
 }
 
+/**
+ * A bed pillow: plump in the middle and thin at the edges, sides curving in so the corners
+ * poke out, with a piped seam around it. Base flat on y=0, centred in x/z.
+ */
+export function pillowShape(w: number, h: number, d: number, cover: string | THREE.Material, piping: string): THREE.Group {
+  const seamY = h * 0.3;
+  const pinch = (x: number, z: number): [number, number] => {
+    const nx = Math.min(1, Math.abs(x) / (w / 2));
+    const nz = Math.min(1, Math.abs(z) / (d / 2));
+    return [x * (1 - 0.07 * (1 - nz * nz)), z * (1 - 0.1 * (1 - nx * nx))];
+  };
+  const geo = cachedGeo(`pl${w.toFixed(3)}|${h.toFixed(3)}|${d.toFixed(3)}`, () => {
+    const g = new RoundedBoxGeometry(w, h, d, 8, Math.min(h / 2, d / 2) - 0.001);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x0 = pos.getX(i);
+      const z0 = pos.getZ(i);
+      const t = pos.getY(i) / (h / 2); // -1 bottom .. 1 top
+      const nx = Math.min(1, Math.abs(x0) / (w / 2));
+      const nz = Math.min(1, Math.abs(z0) / (d / 2));
+      // Fullness: 1 in the middle, about a fifth of it at the seams.
+      const full = 0.2 + 0.8 * (1 - nx ** 3) * (1 - nz ** 2.5);
+      const y = t >= 0 ? seamY + (h - seamY) * t * full : seamY * (1 + t * Math.min(1, full * 1.6));
+      const [x, z] = pinch(x0, z0);
+      pos.setXYZ(i, x, Math.max(0, y), z);
+    }
+    g.computeVertexNormals();
+    return g;
+  });
+  const body = mesh(geo, typeof cover === 'string' ? mat(cover) : cover);
+  const tubeGeo = cachedGeo(`plseam${w.toFixed(3)}|${d.toFixed(3)}|${h.toFixed(3)}`, () => {
+    const pts: THREE.Vector3[] = [];
+    const n = 64;
+    for (let i = 0; i < n; i++) {
+      // Walk the rounded-rectangle outline at the seam.
+      const a = (i / n) * Math.PI * 2;
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      const px = Math.sign(c) * Math.abs(c) ** 0.25 * (w / 2 - 0.005);
+      const pz = Math.sign(sn) * Math.abs(sn) ** 0.25 * (d / 2 - 0.005);
+      const [x, z] = pinch(px, pz);
+      pts.push(new THREE.Vector3(x, seamY, z));
+    }
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 128, 0.012, 6, true);
+  });
+  return group(body, mesh(tubeGeo, mat(piping)));
+}
+
 export function cyl(rTop: number, rBot: number, h: number, color: string | THREE.Material, seg = 24): THREE.Mesh {
   const key = `cy${rTop}|${rBot}|${h}|${seg}`;
   const geo = cachedGeo(key, () => {
@@ -141,6 +189,18 @@ export function group(...children: THREE.Object3D[]): THREE.Group {
   const g = new THREE.Group();
   for (const c of children) g.add(c);
   return g;
+}
+
+/** A material built once and kept for every room (e.g. a printed fabric); never disposed with one. */
+export function sharedMat(key: string, make: () => THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  let m = matCache.get(key);
+  if (!m) {
+    m = make();
+    shared.add(m);
+    if (m.map) shared.add(m.map);
+    matCache.set(key, m);
+  }
+  return m;
 }
 
 /** Canvas-drawn texture (tatami weave, wood grain, shoji paper...). */

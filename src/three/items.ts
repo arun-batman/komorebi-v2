@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ItemDef } from '../game/rooms';
-import { at, capsule, cyl, group, mat, rbox, softBox, sph, torus } from './kit';
+import { at, canvasTexture, capsule, cyl, group, mat, pillowShape, rbox, sharedMat, softBox, sph, torus } from './kit';
 
 const INK = '#3b3340';
 const WHITE = '#fffaf2';
@@ -12,6 +12,101 @@ function pair(make: () => THREE.Object3D, gap: number): THREE.Group {
   b.position.x = gap / 2;
   b.rotation.y = 0.12;
   return group(a, b);
+}
+
+/** Pillowcase fabric: small animal faces (bunny, bear, kitty, chick) scattered on a pastel ground. */
+function kidsPrint(ground: string, trim: string): THREE.MeshStandardMaterial {
+  return sharedMat(`kidsPrint|${ground}|${trim}`, () => {
+    const tex = canvasTexture(512, (ctx, s) => {
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, 0, s, s);
+      // The top face is wider than deep, so faces are drawn narrow to come out round.
+      const sx = 0.66;
+      const face = (x: number, y: number, kind: number) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(sx, 1);
+        const r = 30;
+        const fill = ['#ffffff', '#c98b5a', '#ffb066', '#ffe066'][kind];
+        ctx.fillStyle = fill;
+        if (kind === 0) {
+          // Bunny ears.
+          for (const ex of [-12, 12]) {
+            ctx.beginPath();
+            ctx.ellipse(ex, -36, 8, 22, ex / 60, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffb3c7';
+            ctx.beginPath();
+            ctx.ellipse(ex, -34, 4, 14, ex / 60, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = fill;
+          }
+        } else if (kind === 1) {
+          for (const ex of [-22, 22]) {
+            ctx.beginPath();
+            ctx.arc(ex, -22, 11, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (kind === 2) {
+          for (const ex of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(ex * 28, -8);
+            ctx.lineTo(ex * 20, -40);
+            ctx.lineTo(ex * 4, -24);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#3b3340';
+        for (const ex of [-11, 11]) {
+          ctx.beginPath();
+          ctx.arc(ex, -4, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (kind === 3) {
+          ctx.fillStyle = '#ff9b3d';
+          ctx.beginPath();
+          ctx.moveTo(-6, 5);
+          ctx.lineTo(6, 5);
+          ctx.lineTo(0, 13);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 6, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(255,120,150,0.55)';
+        for (const ex of [-19, 19]) {
+          ctx.beginPath();
+          ctx.arc(ex, 9, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      };
+      const cols = 4;
+      const rows = 4;
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          const x = ((i + 0.5 + (j % 2) * 0.5) / cols) * s;
+          face(x % s, ((j + 0.55) / rows) * s, (i + j * 2) % 4);
+        }
+      }
+      // Little dots between the faces.
+      ctx.fillStyle = trim;
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          ctx.beginPath();
+          ctx.arc(((i + (j % 2 ? 0 : 0.5)) / cols) * s + 8, ((j + 0.05) / rows) * s, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    });
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
+  });
 }
 
 /**
@@ -30,6 +125,10 @@ function buildItem(def: ItemDef): THREE.Group {
   const a = def.accent ?? WHITE;
   switch (def.kind) {
     case 'pillow': {
+      // A kid's pillow: a printed cover full of little animal faces, puffed up, with a piped seam.
+      return group(pillowShape(0.66, 0.2, 0.44, kidsPrint(c, a), a));
+    }
+    case 'cushion': {
       const p = softBox(0.62, 0.16, 0.42, c, 0.07, 0.06);
       const stripe = at(rbox(0.64, 0.04, 0.1, a, 0.02), 0, 0.06, 0);
       return group(p, stripe);
