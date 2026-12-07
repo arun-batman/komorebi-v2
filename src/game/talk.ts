@@ -21,9 +21,9 @@ export const SPEAKERS: Record<SpeakerId, Speaker> = {
     id: 'mum',
     name: 'Mum',
     chats: [
-      ['Oh, hello sweetie! Dinner is nearly ready.', 'Every thing has a red ring where it lives. Drag it onto its ring to put it back!'],
-      ['Not a fan of dragging? Tap a thing to pick it up...', '...then tap its red ring to put it down. Easy as rice!'],
-      ['Dropped something in the wrong place? Don’t worry.', 'It just goes back to where it was on the floor. Try again!'],
+      ['Oh, hello sweetie! Dinner is nearly ready.', 'Tap a thing on the floor and you’ll run over and pick it up!'],
+      ['Once it’s in your hands, a red ring lights up where it lives...', '...so tap the ring and you’ll carry it home. Easy as rice!'],
+      ['Picked up the wrong thing? Don’t worry.', 'Just tap another one. You’ll put the first one down and go and get the new one.'],
     ],
   },
   dad: {
@@ -32,7 +32,7 @@ export const SPEAKERS: Record<SpeakerId, Speaker> = {
     chats: [
       ['Chop, chop, chop! Dinner needs lots of veggies.', 'Tidying is like cooking: start with the things nearest to you and you’ll be done in no time!'],
       ['Don’t forget to look up!', 'The plates and the honey jar live on the shelf above the counter.'],
-      ['Your helper walks over to whatever you pick up.', 'No need to wait for them. Keep going and they’ll catch up!'],
+      ['Changed your mind on the way?', 'Tap a different thing and you’ll head for that one instead.'],
     ],
   },
   mochi: {

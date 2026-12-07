@@ -92,6 +92,8 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const OVERHEAD = 2.05;
 /** Gap kept between a carried thing and the surface under it. */
 const CARRY_GAP = 0.14;
+/** How high the hero's raised hands hold a thing: just over their head. */
+const HERO_HANDS = 1.18;
 
 /** One soft round shadow texture, shared by every item's contact shadow. */
 let contactTex: THREE.Texture | null = null;
@@ -189,6 +191,12 @@ export class RoomScene {
     cheer: number;
   } | null = null;
   private walk: { grid: WalkGrid; from: HeightField } | null = null;
+  /**
+   * With a hero in the room the player gives orders, like a strategy game: tap a thing and the
+   * hero runs over and picks it up ('fetch'); only then does its ring light up. Holding it
+   * ('carry'), a tap on the ring sends them to put it there ('deliver').
+   */
+  private order: { id: string; phase: 'fetch' | 'carry' | 'deliver' } | null = null;
   /** Where the pointer last pointed while carrying a decoration: the drop target. */
   private dropAt: [number, number] | null = null;
   private dpress: { id: string; isNew: boolean; from: DecorPiece | null; moved: boolean; x: number; y: number; outside: boolean } | null = null;
@@ -410,6 +418,12 @@ export class RoomScene {
   /* ---------- public API ---------- */
 
   setPlaced(placed: ReadonlySet<string>) {
+    // A fresh go (Try again): whatever the hero was doing is forgotten.
+    if (placed.size === 0 && this.order) {
+      const rt = this.items.get(this.order.id);
+      this.order = null;
+      if (rt && rt.state === 'held') this.toFloor(rt);
+    }
     for (const rt of this.items.values()) {
       if (placed.has(rt.def.id) && rt.state !== 'placed') this.toPlaced(rt);
       if (!placed.has(rt.def.id) && rt.state === 'placed') this.toFloor(rt);
@@ -423,7 +437,8 @@ export class RoomScene {
   /** Turns picking things up on or off; anything in hand goes back to the floor. */
   setEnabled(on: boolean) {
     this.enabled = on;
-    if (on) return;
+    // The hero just stands still, holding on to anything in hand, until play resumes.
+    if (on || this.hero) return;
     if (this.press?.id) this.release(this.press.id);
     if (this.selected) this.release(this.selected);
     this.press = null;
@@ -660,6 +675,7 @@ export class RoomScene {
       if (who) return this.onTalk?.(who);
     }
     if (!this.enabled) return;
+    if (this.hero) return this.command(id, x, y);
     this.renderer.domElement.setPointerCapture(e.pointerId);
     this.press = { id, x, y, moved: false, pointerId: e.pointerId };
     if (!id && this.selected) {
@@ -676,7 +692,9 @@ export class RoomScene {
     const { x, y } = this.local(e);
     if (!this.press) {
       const item = this.enabled && this.hitItem(x, y);
-      this.renderer.domElement.style.cursor = item ? 'grab' : !this.selected && this.hitSpeaker(x, y) ? 'pointer' : 'default';
+      const ring = this.enabled && this.order?.phase === 'carry' && this.nearSlot(this.order.id, x, y);
+      const grab = this.hero ? 'pointer' : 'grab';
+      this.renderer.domElement.style.cursor = item ? grab : ring || (!this.selected && this.hitSpeaker(x, y)) ? 'pointer' : 'default';
       return;
     }
     if (!this.press.id) return;
@@ -720,6 +738,46 @@ export class RoomScene {
   private onLeave = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' && !this.press) this.renderer.domElement.style.cursor = 'default';
   };
+
+  /** A tap while the hero is in the room: an order for them, not a grab. */
+  private command(id: string | null, x: number, y: number) {
+    const o = this.order;
+    // Holding something: a tap on (or near) its ring sends them to put it back there.
+    if (o && o.phase !== 'fetch' && this.nearSlot(o.id, x, y)) {
+      o.phase = 'deliver';
+      return;
+    }
+    if (!id) {
+      if (!o) {
+        const who = this.hitSpeaker(x, y);
+        if (who) this.onTalk?.(who);
+      }
+      return;
+    }
+    if (o?.id === id) return;
+    // Changing their mind: put down what's in hand right where they stand, and go for the new one.
+    if (o) this.putDown(o.id);
+    this.order = { id, phase: 'fetch' };
+    const rt = this.items.get(id)!;
+    rt.tScale = 1.12;
+  }
+
+  /** The hero lets go of a thing: it lands on the floor in front of them (or goes back to its spot). */
+  private putDown(id: string) {
+    const rt = this.items.get(id);
+    const h = this.hero;
+    if (this.order?.id === id) this.order = null;
+    if (!rt || rt.state === 'placed') return;
+    if (rt.state === 'held' && h) {
+      const grid = this.walkGrid();
+      const fx = h.x + Math.sin(h.yaw) * 0.35;
+      const fz = h.z + Math.cos(h.yaw) * 0.35;
+      const [x, z] = isOpen(grid, fx, fz) ? [fx, fz] : [h.x, h.z];
+      rt.floor.pos.set(x, heightUnder(this.heights, x, z, rt.radius * 0.7), z);
+      rt.floor.rx = rt.floor.rz = 0;
+    }
+    this.toFloor(rt);
+  }
 
   private hold(id: string) {
     const rt = this.items.get(id);
@@ -821,17 +879,24 @@ export class RoomScene {
     const h = this.hero;
     if (!h) return;
     const grid = this.walkGrid();
-    let held: ItemRt | undefined;
-    for (const r of this.items.values()) if (r.state === 'held') held = r;
+    const o = this.order;
+    const target = o ? this.items.get(o.id) : undefined;
+    const held = target?.state === 'held' ? target : undefined;
 
-    // Heading for: the thing in hand (following it as it is carried), else a ring just filled.
+    // Heading for: the thing they were sent to fetch, its ring once told to put it back, else a
+    // ring just filled (for a cheer). Talking to someone (play paused) keeps them where they are.
     let goal: [number, number] | null = null;
     let near = 0.3;
-    if (held) {
-      goal = [held.outer.position.x, held.outer.position.z];
-      near = 0.2 + held.radius;
+    if (o && target && this.enabled && o.phase !== 'carry') {
+      if (o.phase === 'fetch') {
+        goal = [target.floor.pos.x, target.floor.pos.z];
+        near = 0.22 + target.radius;
+      } else {
+        goal = [target.def.slot[0], target.def.slot[2]];
+        near = 0.5;
+      }
       h.visit = null;
-    } else if (h.visit) {
+    } else if (h.visit && !o) {
       goal = h.visit;
       near = 0.45;
     }
@@ -857,7 +922,7 @@ export class RoomScene {
       const dz = tz - h.z;
       const d = Math.hypot(dx, dz);
       const left = d + h.path.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - h.path[i][0], p[1] - h.path[i][1]), 0);
-      speed = Math.min(7, 3 + left * 1.6);
+      speed = Math.min(7.5, 3.6 + left * 1.8);
       const step = speed * dt;
       if (d <= step) {
         h.x = tx;
@@ -871,12 +936,13 @@ export class RoomScene {
       if (h.goal && Math.hypot(h.goal[0] - h.x, h.goal[1] - h.z) <= near) h.path = [];
     } else if (h.goal) {
       h.yaw = turnToward(h.yaw, Math.atan2(h.goal[0] - h.x, h.goal[1] - h.z), dt * 8);
+      if (o && target && goal) this.arrive(o, target);
       // Arrived at a ring: a hop of joy, then on with the day.
-      if (h.visit && !held) {
+      else if (h.visit) {
         h.visit = null;
         h.cheer = 1;
       }
-    } else {
+    } else if (!held) {
       // Nothing to do: turn to face the player.
       h.yaw = turnToward(h.yaw, this.view === 'side' ? SIDE_CAMERA[this.roomId] * (Math.PI / 2) : 0, dt * 3);
     }
@@ -884,7 +950,29 @@ export class RoomScene {
 
     h.rig.obj.position.set(h.x, 0, h.z);
     h.rig.obj.rotation.y = h.yaw;
-    h.rig.animate(this.time, dt, { speed, carrying: !!held, cheer: h.cheer > 0 ? 1 - h.cheer : 0 });
+    // Held up over their head, in both hands.
+    // (Unless they just put it on its ring this frame.)
+    if (held?.state === 'held') held.tPos.set(h.x, HERO_HANDS + held.hang + Math.abs(Math.sin(this.time * 9)) * 0.03 * Math.min(1, speed), h.z);
+    h.rig.animate(this.time, dt, { speed, carrying: held?.state === 'held', cheer: h.cheer > 0 ? 1 - h.cheer : 0 });
+  }
+
+  /** The hero has got where they were going: pick the thing up, or put it on its ring. */
+  private arrive(o: NonNullable<RoomScene['order']>, rt: ItemRt) {
+    const h = this.hero!;
+    h.goal = h.stand = null;
+    if (o.phase === 'fetch') {
+      rt.state = 'held';
+      rt.snapped = false;
+      rt.tRx = rt.tRz = 0;
+      rt.tYaw = rt.def.rotY ?? 0;
+      rt.tScale = 1;
+      o.phase = 'carry';
+    } else if (o.phase === 'deliver') {
+      this.order = null;
+      this.place(rt.def.id);
+      h.visit = null;
+      h.cheer = 1;
+    }
   }
 
   /* ---------- frame ---------- */
@@ -938,7 +1026,7 @@ export class RoomScene {
       rt.inner.rotation.z += (rt.tRz - rt.inner.rotation.z) * k;
       const s = o.scale.x + (rt.tScale - o.scale.x) * k;
       o.scale.setScalar(s);
-      if (rt.state === 'held' && this.press?.id !== rt.def.id) {
+      if (rt.state === 'held' && !this.hero && this.press?.id !== rt.def.id) {
         o.position.y = rt.tPos.y + Math.sin(this.time * 5) * 0.04;
       }
     }
@@ -956,8 +1044,10 @@ export class RoomScene {
       this.shadowUnder(d.contact, d.outer, 0, d.size, d.center, surface);
     }
 
-    const focus = this.press?.moved ? this.press.id : this.selected;
+    const focus = this.hero ? (this.order?.id ?? null) : this.press?.moved ? this.press.id : this.selected;
     for (const [id, ring] of this.rings) {
+      // With a hero, only the ring for the thing in their hands shows: they've found out where it goes.
+      if (this.hero) ring.visible = this.order?.id === id && this.order.phase !== 'fetch' && this.items.get(id)!.state === 'held';
       const pulse = id === focus ? 1.15 + Math.sin(this.time * 8) * 0.12 : 1 + Math.sin(this.time * 2.5 + id.length) * 0.04;
       ring.scale.setScalar(pulse);
     }
