@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { ROOMS } from '../game/rooms';
-import { BEDROOM_THEMES, MAX_DECOR, THEME_DECOR, type BedroomTheme, type DecorKind, type DecorPiece } from '../game/decor';
+import { MAX_DECOR, THEME_DECOR, themeChoices, themeName, type BedroomTheme, type DecorKind, type DecorPiece } from '../game/decor';
 import type { RoomScene } from '../three/RoomScene';
 import { decorThumbs } from '../three/thumbs';
 import { RoomStage } from './RoomStage';
@@ -27,6 +27,7 @@ export function Dress({ theme, onTheme, decor, onDecor, lightsOn, onToggleLights
   const pics = useMemo(() => decorThumbs(tray.map((d) => d.kind)), [tray]);
   const [note, setNote] = useState<string | null>(null);
   const full = decor.length >= MAX_DECOR;
+  const choices = useMemo(() => themeChoices(), []);
 
   useEffect(() => {
     if (!note) return;
@@ -59,9 +60,17 @@ export function Dress({ theme, onTheme, decor, onDecor, lightsOn, onToggleLights
       </header>
 
       <div className="dress-styles" role="radiogroup" aria-label="Bedroom style">
-        {BEDROOM_THEMES.map((t) => (
-          <button key={t.id} role="radio" aria-checked={theme === t.id} className={`chip ${theme === t.id ? 'on' : ''}`} onClick={() => onTheme(t.id)}>
+        {choices.map((t) => (
+          <button
+            key={t.id}
+            role="radio"
+            aria-checked={theme === t.id}
+            aria-label={t.season ? `${t.label}: ${t.season}` : undefined}
+            className={`chip ${t.season ? 'seasonal' : ''} ${theme === t.id ? 'on' : ''}`}
+            onClick={() => onTheme(t.id)}
+          >
             {t.label}
+            {t.season && <small className="chip-season">{t.season}</small>}
           </button>
         ))}
       </div>
@@ -87,7 +96,7 @@ export function Dress({ theme, onTheme, decor, onDecor, lightsOn, onToggleLights
       <section className="tray" aria-label="Decorations">
         <div className="tray-head">
           <p>
-            <b>{BEDROOM_THEMES.find((t) => t.id === theme)?.label} things</b>
+            <b>{themeName(theme)} things</b>
             <span className="tray-count"> {decor.length}/{MAX_DECOR}<span className="tray-count-long"> in the room</span></span>
           </p>
           <button className="btn small secondary" onClick={() => onDecor([])} disabled={!decor.length}>

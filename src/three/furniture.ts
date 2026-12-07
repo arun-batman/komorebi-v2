@@ -437,12 +437,60 @@ function holidayLights(b: RoomBuild, sx: -1 | 1) {
   }
 }
 
+interface BedroomLook {
+  wall: string;
+  accent: string;
+  bed: string;
+  bedTrim: string;
+  rug: string;
+  rugRing: string;
+  curtain: string;
+  chest: string;
+  /** Extra touches for the style (a wreath, paper chains...). */
+  extras?: (b: RoomBuild, view: RoomView) => void;
+}
+
+/** Each bedroom style's colours; every style (seasons included) must have one. */
+const BEDROOM_LOOKS: Record<BedroomTheme, BedroomLook> = {
+  classic: { wall: '#ffdcc4', accent: '#ffc4a3', bed: '#6fbcef', bedTrim: '#ffffff', rug: '#ffc078', rugRing: '#ff9a5c', curtain: '#ff9f86', chest: '#f48a4b' },
+  princess: { wall: '#ffd3e6', accent: '#ffb5d4', bed: '#ff8fbd', bedTrim: '#fff2f7', rug: '#f2a6ff', rugRing: '#d877e0', curtain: '#ff9fca', chest: '#f784b4' },
+  space: { wall: '#c9d8ff', accent: '#4a5fc0', bed: '#5fbde8', bedTrim: '#ffd35c', rug: '#8fa4f0', rugRing: '#5a6fc0', curtain: '#6d7fd0', chest: '#7b8fe0' },
+  christmas: {
+    wall: '#fbeee0', accent: '#2f7d55', bed: '#d9443f', bedTrim: '#ffffff', rug: '#3f9e5f', rugRing: '#f4c430', curtain: '#d9443f', chest: '#d9443f',
+    extras: christmasTouches,
+  },
+};
+
+/** A wreath over the dresser, a paper chain along the back wall and snow on the window. */
+function christmasTouches(b: RoomBuild) {
+  const wall = -HALF_D + 0.05;
+  const wreath = new THREE.Group();
+  wreath.add(at(torus(0.26, 0.08, '#2f8f4e'), 0, 0, 0));
+  const berries = ['#e0383b', '#ffd35c', '#e0383b', '#ffffff', '#e0383b', '#ffd35c', '#e0383b', '#ffffff'];
+  berries.forEach((c, i) => {
+    const a = (i / berries.length) * Math.PI * 2;
+    wreath.add(at(sph(0.035, c), Math.cos(a) * 0.26, Math.sin(a) * 0.26, 0.06));
+  });
+  for (const s of [-1, 1]) wreath.add(at(sph(0.07, '#e0383b', 1.4, 0.9, 0.5), s * 0.07, -0.25, 0.07));
+  wreath.add(at(sph(0.04, '#c0392b'), 0, -0.25, 0.09));
+  wreath.position.set(2.2, 1.95, wall + 0.04);
+  b.root.add(wreath);
+  // Paper chain in red, green and gold, swinging low across the back wall.
+  const links = ['#e0383b', '#3f9e5f', '#f4c430'];
+  for (let i = 0; i < 26; i++) {
+    const x = -3.6 + i * 0.29;
+    if (x > -0.15 && x < 1.15) continue; // leave the window clear
+    const y = 2.35 - Math.sin(((x + 3.6) / 7.2) * Math.PI * 3) ** 2 * 0.16;
+    const link = at(torus(0.05, 0.014, links[i % 3]), x, y, wall);
+    link.rotation.y = i % 2 ? Math.PI / 2 : 0;
+    b.root.add(link);
+  }
+  // Snow piled on the window sill.
+  b.root.add(at(sph(0.5, '#ffffff', 1.6, 0.12, 0.25), 0.5, 1.23, wall + 0.05));
+}
+
 function buildBedroom(b: RoomBuild, theme: BedroomTheme, view: RoomView) {
-  const t = {
-    classic: { wall: '#ffdcc4', accent: '#ffc4a3', bed: '#6fbcef', bedTrim: '#ffffff', rug: '#ffc078', rugRing: '#ff9a5c', curtain: '#ff9f86', chest: '#f48a4b' },
-    princess: { wall: '#ffd3e6', accent: '#ffb5d4', bed: '#ff8fbd', bedTrim: '#fff2f7', rug: '#f2a6ff', rugRing: '#d877e0', curtain: '#ff9fca', chest: '#f784b4' },
-    space: { wall: '#c9d8ff', accent: '#4a5fc0', bed: '#5fbde8', bedTrim: '#ffd35c', rug: '#8fa4f0', rugRing: '#5a6fc0', curtain: '#6d7fd0', chest: '#7b8fe0' },
-  }[theme];
+  const t = BEDROOM_LOOKS[theme];
   shell(b, { wall: t.wall, accentWall: t.accent, floor: planks('#e2ae74', 'rgba(130,80,40,0.4)') });
   windowOnBack(b, 0.5, 1.3, 1.25, 1.0, t.curtain);
   rugRound(b, 0, 1.4, 1.5, t.rug, t.rugRing);
@@ -493,6 +541,7 @@ function buildBedroom(b: RoomBuild, theme: BedroomTheme, view: RoomView) {
   stickers(b, deco);
   holidayLights(b, deco);
 
+  t.extras?.(b, view);
   if (theme === 'princess') {
     const canopy = mat('#ffd6e8', { opacity: 0.78 });
     const crown = at(rbox(1.1, 0.12, 0.6, '#ffd35c', 0.05), -2.3, 2.62, -2.65);

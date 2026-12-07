@@ -238,5 +238,116 @@ function buildDecor(kind: DecorKind): THREE.Group {
       });
       return group(stand, rod, disc, dome, ...lights);
     }
+
+    /* ---------- seasonal: Christmas ---------- */
+    case 'xmastree': {
+      const pot = cyl(0.14, 0.11, 0.14, '#c0392b');
+      const trunk = at(cyl(0.035, 0.035, 0.1, '#7a4e2e'), 0, 0.13, 0);
+      const tiers = [
+        at(cyl(0, 0.32, 0.34, '#2f8f4e', 24), 0, 0.2, 0),
+        at(cyl(0, 0.25, 0.3, '#37a35a', 24), 0, 0.4, 0),
+        at(cyl(0, 0.17, 0.26, '#3fb565', 24), 0, 0.58, 0),
+      ];
+      const star = at(sph(0.06, glow(GOLD, 1.2), 1, 1, 0.45), 0, 0.86, 0);
+      const cols = ['#ff5d5d', '#ffd35c', '#7fd8ff', '#ff8ad8', '#ffffff'];
+      const baubles = [
+        [0.24, 0.27, 0.6], [-0.2, 0.3, 2.2], [0.05, 0.26, 3.9], [0.17, 0.46, 1.4],
+        [-0.14, 0.48, 3.1], [0.02, 0.47, 5.2], [0.09, 0.63, 0.4], [-0.08, 0.66, 2.6],
+      ].map(([r, y, a], i) => at(sph(0.03, glow(cols[i % cols.length], 0.8)), Math.sin(a) * r, y, Math.cos(a) * r));
+      return group(pot, trunk, ...tiers, star, ...baubles);
+    }
+    case 'snowman': {
+      const snow = mat('#fdfdff', { rough: 0.9 });
+      const base = at(sph(0.2, snow), 0, 0.18, 0);
+      const mid = at(sph(0.15, snow), 0, 0.45, 0);
+      const head = at(sph(0.11, snow), 0, 0.66, 0);
+      const nose = at(cyl(0, 0.022, 0.1, '#ff8a3d'), 0, 0.66, 0.15);
+      nose.rotation.x = Math.PI / 2;
+      const eyes = [-0.04, 0.04].map((x) => at(sph(0.016, INK), x, 0.7, 0.095));
+      const buttons = [0.4, 0.48].map((y) => at(sph(0.018, INK), 0, y, 0.145));
+      const scarf = at(torus(0.1, 0.03, '#e0383b'), 0, 0.565, 0);
+      scarf.rotation.x = Math.PI / 2;
+      const tail = at(rbox(0.06, 0.16, 0.03, '#e0383b', 0.01), 0.06, 0.42, 0.1);
+      tail.rotation.z = 0.2;
+      const brim = at(cyl(0.11, 0.11, 0.02, INK), 0, 0.75, 0);
+      const hat = at(cyl(0.07, 0.07, 0.13, INK), 0, 0.76, 0);
+      const band = at(cyl(0.072, 0.072, 0.025, '#e0383b'), 0, 0.775, 0);
+      return group(base, mid, head, nose, ...eyes, ...buttons, scarf, tail, brim, hat, band);
+    }
+    case 'presents': {
+      const box = (w: number, h: number, d: number, c: string, ribbon: string, x: number, y: number, z: number, ry: number) => {
+        const g = new THREE.Group();
+        g.add(rbox(w, h, d, c, 0.02));
+        g.add(at(rbox(w + 0.01, h + 0.01, 0.04, ribbon, 0.005), 0, 0, 0), at(rbox(0.04, h + 0.01, d + 0.01, ribbon, 0.005), 0, 0, 0));
+        for (const s of [-1, 1]) {
+          const loop = at(torus(0.035, 0.012, ribbon), s * 0.03, h + 0.025, 0);
+          loop.rotation.y = Math.PI / 2;
+          loop.rotation.z = s * 0.6;
+          g.add(loop);
+        }
+        g.position.set(x, y, z);
+        g.rotation.y = ry;
+        return g;
+      };
+      return group(
+        box(0.34, 0.24, 0.3, '#e0383b', GOLD, -0.08, 0, 0, 0.1),
+        box(0.22, 0.18, 0.22, '#3f9e5f', '#ffffff', 0.2, 0, 0.12, -0.3),
+        box(0.18, 0.14, 0.18, '#4f8ee0', '#ff8ad8', -0.06, 0.24, 0.02, 0.5),
+      );
+    }
+    case 'reindeer': {
+      const fur = '#a0673f';
+      const body = at(capsule(0.11, 0.26, fur), 0, 0.36, 0);
+      body.rotation.x = Math.PI / 2;
+      const belly = at(sph(0.1, '#f3dcc0', 1.1, 0.7, 1.6), 0, 0.31, 0);
+      const legs = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => at(cyl(0.03, 0.025, 0.3, fur), sx * 0.07, 0, sz * 0.15)));
+      const hooves = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => at(cyl(0.032, 0.032, 0.03, INK), sx * 0.07, 0, sz * 0.15)));
+      const neck = at(cyl(0.05, 0.065, 0.22, fur), 0, 0.42, 0.19);
+      neck.rotation.x = 0.5;
+      const head = at(sph(0.09, fur, 1, 0.95, 1.2), 0, 0.62, 0.27);
+      const nose = at(sph(0.035, glow('#ff4040', 0.9)), 0, 0.6, 0.38);
+      const eyes = [-0.045, 0.045].map((x) => at(sph(0.016, INK), x, 0.66, 0.34));
+      const antlers = [-1, 1].flatMap((sx) => {
+        const main = at(cyl(0.012, 0.016, 0.18, '#7a4e2e'), sx * 0.05, 0.68, 0.24);
+        main.rotation.z = -sx * 0.5;
+        const tine = at(cyl(0.01, 0.012, 0.08, '#7a4e2e'), sx * 0.1, 0.76, 0.24);
+        tine.rotation.z = sx * 0.5;
+        return [main, tine];
+      });
+      const ears = [-1, 1].map((sx) => at(sph(0.03, fur, 1.6, 0.6, 0.8), sx * 0.09, 0.66, 0.22));
+      const tail = at(sph(0.035, '#fdfaf5'), 0, 0.42, -0.24);
+      return group(body, belly, ...legs, ...hooves, neck, head, nose, ...eyes, ...antlers, ...ears, tail);
+    }
+    case 'gingerbread': {
+      const ginger = '#c27a3e';
+      const icing = '#fffaf2';
+      const walls = rbox(0.42, 0.26, 0.34, ginger, 0.02);
+      const roof = [-1, 1].map((s) => {
+        const r = at(rbox(0.27, 0.03, 0.42, ginger, 0.01), s * 0.11, 0.33, 0);
+        r.rotation.z = -s * 0.7;
+        return r;
+      });
+      const snow = [-1, 1].map((s) => {
+        const r = at(rbox(0.27, 0.02, 0.44, icing, 0.008), s * 0.115, 0.35, 0);
+        r.rotation.z = -s * 0.7;
+        return r;
+      });
+      const door = at(rbox(0.09, 0.14, 0.02, '#7a4e2e', 0.01), 0, 0, 0.17);
+      const windows = [-0.13, 0.13].map((x) => at(rbox(0.07, 0.07, 0.02, glow('#ffd35c', 0.6), 0.01), x, 0.12, 0.17));
+      const cols = ['#ff5d5d', '#5fe08a', '#ff8ad8', '#7fd8ff'];
+      const sweets = [-0.16, -0.06, 0.06, 0.16].map((x, i) => at(sph(0.02, cols[i]), x, 0.24, 0.175));
+      const trim = at(rbox(0.43, 0.025, 0.35, icing, 0.01), 0, 0.25, 0);
+      return group(walls, ...roof, ...snow, door, ...windows, ...sweets, trim);
+    }
+    case 'candycane': {
+      const stand = cyl(0.12, 0.14, 0.05, '#3f9e5f');
+      const stripes = Array.from({ length: 9 }, (_, i) => at(cyl(0.035, 0.035, 0.07, i % 2 ? '#e0383b' : WHITE), 0, 0.05 + i * 0.07, 0));
+      const hook = at(torus(0.09, 0.035, '#e0383b', Math.PI), 0.09, 0.68, 0);
+      const hookWhite = at(torus(0.09, 0.036, WHITE, Math.PI / 4), 0.09, 0.68, 0);
+      hookWhite.rotation.z = Math.PI / 3;
+      const tip = at(cyl(0.035, 0.035, 0.08, WHITE), 0.18, 0.6, 0);
+      const bow = [-1, 1].map((s) => at(sph(0.04, '#3f9e5f', 1.3, 0.8, 0.5), s * 0.045, 0.48, 0.04));
+      return group(stand, ...stripes, hook, hookWhite, tip, ...bow);
+    }
   }
 }

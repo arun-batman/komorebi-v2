@@ -1,17 +1,43 @@
 import { HALF_D, HALF_W, ROOMS } from './rooms';
+import { SEASONS, currentSeason, isSeasonId, type SeasonId } from './seasons';
 
-/** The bedroom's style, chosen in Dress the bedroom. */
-export type BedroomTheme = 'classic' | 'princess' | 'space';
+/** The bedroom's style, chosen in Dress the bedroom: one of the year-round ones, or a season's. */
+export type BedroomTheme = 'classic' | 'princess' | 'space' | SeasonId;
+
+/** The year-round styles. */
 export const BEDROOM_THEMES: { id: BedroomTheme; label: string }[] = [
   { id: 'classic', label: 'Classic' },
   { id: 'princess', label: 'Princess' },
   { id: 'space', label: 'Space' },
 ];
 
+export interface ThemeChoice {
+  id: BedroomTheme;
+  label: string;
+  /** For the seasonal style: which season it is right now, e.g. "Christmas". */
+  season?: string;
+}
+
+/** The styles to offer on `date`: the year-round ones, plus "Seasonal" while a season is on. */
+export function themeChoices(date: Date = new Date()): ThemeChoice[] {
+  const s = currentSeason(date);
+  return s ? [...BEDROOM_THEMES, { id: s.id, label: 'Seasonal', season: s.name }] : BEDROOM_THEMES;
+}
+
+/** A style that can be used on `date`: a season's style only while that season is on. */
+export function themeAvailable(t: unknown, date: Date = new Date()): t is BedroomTheme {
+  return BEDROOM_THEMES.some((b) => b.id === t) || (isSeasonId(t) && currentSeason(date)?.id === t);
+}
+
+/** The name for a style's tray, e.g. "Space things" or "Christmas things". */
+export const themeName = (t: BedroomTheme) =>
+  BEDROOM_THEMES.find((b) => b.id === t)?.label ?? SEASONS.find((s) => s.id === t)?.name ?? t;
+
 export type DecorKind =
   | 'lantern' | 'bonsai' | 'daruma' | 'bookstack' | 'luckycat' | 'kokeshi'
   | 'castle' | 'crown' | 'unicorn' | 'heartlamp' | 'mirror' | 'rosevase'
-  | 'rocket' | 'saturn' | 'astronaut' | 'telescope' | 'moonlamp' | 'ufo';
+  | 'rocket' | 'saturn' | 'astronaut' | 'telescope' | 'moonlamp' | 'ufo'
+  | 'xmastree' | 'snowman' | 'presents' | 'reindeer' | 'gingerbread' | 'candycane';
 
 export interface DecorDef {
   kind: DecorKind;
@@ -44,6 +70,7 @@ export const THEME_DECOR: Record<BedroomTheme, DecorDef[]> = {
     { kind: 'moonlamp', name: 'Moon lamp' },
     { kind: 'ufo', name: 'Flying saucer' },
   ],
+  ...(Object.fromEntries(SEASONS.map((s) => [s.id, s.decor])) as Record<SeasonId, DecorDef[]>),
 };
 
 export const decorName = (kind: DecorKind) =>
@@ -70,9 +97,11 @@ export const BEDROOM_SLOTS: { x: number; z: number; name: string }[] = ROOMS.bed
   .filter((i) => i.orient !== 'wall')
   .map((i) => ({ x: i.slot[0], z: i.slot[2], name: i.name.toLowerCase() }));
 
-export const emptyDecor = (): DecorByTheme => ({ classic: [], princess: [], space: [] });
+export const emptyDecor = (): DecorByTheme =>
+  Object.fromEntries(Object.keys(THEME_DECOR).map((t) => [t, []])) as unknown as DecorByTheme;
 
-const isTheme = (v: unknown): v is BedroomTheme => v === 'classic' || v === 'princess' || v === 'space';
+// Any season's pieces are kept, even out of season, so they come back next year.
+const isTheme = (v: unknown): v is BedroomTheme => typeof v === 'string' && Object.hasOwn(THEME_DECOR, v);
 
 /** Keeps only well-formed pieces of the right style, inside the room, up to MAX_DECOR. */
 export function parseDecor(raw: string | null): DecorByTheme {

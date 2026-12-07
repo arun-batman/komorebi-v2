@@ -13,7 +13,7 @@ import {
   type RewardId,
 } from './game/progress';
 import { ROOM_ORDER, type Level, type RoomId } from './game/rooms';
-import { loadDecor, saveDecor, type BedroomTheme, type DecorByTheme } from './game/decor';
+import { loadDecor, saveDecor, themeAvailable, type BedroomTheme, type DecorByTheme } from './game/decor';
 import { RoomScreen } from './screens/RoomScreen';
 import { ChooseHero, Dance, Home, House, Rewards } from './screens/Simple';
 import { isTimed, loadAge, loadHero, saveAge, saveHero, type Hero } from './game/hero';
@@ -37,7 +37,8 @@ const THEME_KEY = 'komorebi.theme.v1';
 function loadTheme(): BedroomTheme {
   try {
     const t = localStorage.getItem(THEME_KEY);
-    return t === 'princess' || t === 'space' ? t : 'classic';
+    // A season's style once its season is over goes back to Classic (its decorations are kept).
+    return themeAvailable(t) ? t : 'classic';
   } catch {
     return 'classic';
   }

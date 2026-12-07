@@ -1580,6 +1580,7 @@ button {
 .dress-styles {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
   padding: 8px 12px 6px;
@@ -1601,6 +1602,29 @@ button {
 .chip.on {
   background: var(--coral);
   color: #fff;
+}
+
+/* The seasonal style: two lines, the season's name under "Seasonal". */
+.chip.seasonal {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+  padding: 3px 14px;
+  background: #e9f6ec;
+  border-color: #2f7d55;
+}
+
+.chip.seasonal.on {
+  background: #2f7d55;
+  border-color: var(--ink);
+}
+
+.chip-season {
+  font-size: 11px;
+  font-weight: 800;
+  opacity: 0.85;
 }
 
 .chip:focus-visible,
